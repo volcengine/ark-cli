@@ -6,6 +6,8 @@
 
 轮换 Agent Plan / Coding Plan **企业版** 席位的 APIKey。一次调用 `RegenerateEnterpriseCodingPlanApikey`，可批量；服务端 per-item 状态。
 
+> **存量/白名单：** Coding Plan 企业版仅存量/白名单客户可轮换席位 APIKey；Volc 已停止 CLI 购买和续费。
+
 支持两种使用场景：
 
 - **self-rotate**：不传 `--seat-ids` 时，自动反查 "我的 agent-plan-team 席位"（`GetSeatInfo` Scene=`agent_plan_enterprise`），轮换该席位 APIKey

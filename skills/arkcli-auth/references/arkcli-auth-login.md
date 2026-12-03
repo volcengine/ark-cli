@@ -11,20 +11,22 @@ arkcli auth login
 明确指定方式时：
 
 ```bash
-arkcli auth login volc-sso                                      # 火山 SSO (浏览器)
-arkcli auth login --no-browser                                  # 火山 SSO 无浏览器 (TTY 交互 / 非 TTY 出 Phase 1)
+arkcli auth login volc-sso                                      # 显式原生火山 SSO（仅用户指定/诊断）
+arkcli auth login --no-browser                                  # auto 无浏览器：优先 broker，特定错误回退原生 SSO
 arkcli auth login --no-browser --code <授权码>                  # 无浏览器 Phase 2 (agent/沙箱喂码完成登录)
 ```
 
 > **0.1.16 暂关 AK/SK 登录通道**：`--access-key/--secret-key` flag 已注释、交互菜单也移除了 "AK/SK" 选项。CI / 自动化 / agent / 沙箱场景请改用 `arkcli auth login --no-browser`（见下方「无浏览器两段式」）。**`--no-browser` / `--code` 由 `auth login` 注册并可被 `volc-sso` 继承；也支持 `auth login volc-sso --no-browser`。** AK/SK 通道恢复将在后续版本同步更新本文档。
 
-## 无浏览器两段式跨进程 flow（agent / 沙箱 / CI 必读）
+## 原生 SSO 回退后的无浏览器两段式（agent / 沙箱 / CI）
+
+`arkcli auth login --no-browser` 仍默认先尝试 broker：broker 打印 pairing URL，CLI polling 等待授权，不使用下面的授权码两段式。**只有返回 `stage=authorize_pending` 时才继续下述原生 SSO Phase 1/2**；不要把该 flag 当成强制原生 SSO，也不要不看实际返回就要求用户提供 base64 授权码。
 
 **根因**：老 `--no-browser` 是单进程交互式 —— 打印 URL 后当场 `阻塞读 stdin` 等你粘授权码。agent / 沙箱里每条命令是独立短命进程，stdin 不是真人终端（常是 `/dev/null`），`读 stdin 立刻 EOF`，进程在拿到授权码前就崩（`读取授权码失败: EOF`）。解法是把单进程拆成**两段跨进程命令**，中间用一次性落盘 session 接力 PKCE（对齐 lark-cli `auth login --no-wait` / `--device-code` split-flow）。
 
 > ⚠️ **两段必须在同一运行环境执行**：Phase 1 把 `code_verifier`+`state` 落到 `~/.arkcli/.sso-pending.json`，Phase 2 靠读这个文件接力。**两条命令必须共享同一 `HOME` / 同一持久化卷**（同一容器 / 同一开发机）。若无状态调度把两步派到不同 worker、不同容器或不同 `HOME`，Phase 2 找不到 pending 会报「没有待完成的…会话」。
 
-**CLI 按 stdin 是否 TTY 自动分流，agent 无需判断**：
+**已回退原生 SSO 时，CLI 才按 stdin 是否 TTY 分流**：
 
 ```text
 arkcli auth login --no-browser [--code X]
@@ -38,7 +40,7 @@ arkcli auth login --no-browser [--code X]
 
 **agent 执行步骤**：
 
-1. **Phase 1** —— 跑 `arkcli auth login --no-browser`。stdout 是结构化 JSON：
+1. **Phase 1** —— 跑 `arkcli auth login --no-browser`，只有实际返回以下 `authorize_pending` 结构化 JSON 时继续：
    ```json
    {"stage":"authorize_pending","method":"sso_no_browser",
     "authorize_url":"https://signin.volcengine.com/authorize/oauth/authorize?...",
@@ -62,15 +64,18 @@ arkcli auth login --no-browser [--code X]
 
 ## 说明
 
-- `volc-sso` 适合火山方舟交互式开发
-- `--no-browser` 是真正的 cross-device 流（对齐 volcengine-cli `ve login --remote`）：
+- 默认推荐 `arkcli auth login`，auto 优先 broker；`volc-sso` 只在明确要求原生 SSO 或诊断 broker 时使用，不作为 agent 默认恢复入口。
+- **回退原生 SSO 后**，`--no-browser` 是 cross-device 流（对齐 volcengine-cli `ve login --remote`）：
   - CLI 不监听任何端口
   - 用户在 **任意设备**（手机/远程电脑/平板）浏览器打开 authorize URL
   - 完成登录后，浏览器页面显示一段 **base64 字符串**（不是 URL，不是 6 位数字）
   - 把这段 base64 串粘贴回 CLI 提示符 `授权码:` 处即可
 - 登录成功后凭证写入 identity store，并绑定或切换到对应 tenant 的 profile（同 tenant 重登更新当前 profile 的 identity_key；跨 tenant 登录创建以 tenant 命名的新 profile 并设为 default）
-- 如需手动重新拉取或切换 ARK API Key，运行 `arkcli auth apikey`
-- SSO 首次登录会自动拉取 API Key，并把选中的 Project 写入对应 profile
+- `arkcli auth apikey` 只用于选择普通 API Key；`arkcli auth apikey create` 只用于创建、验证并保存普通 API Key 到当前身份，非交互环境收到 `requires_confirmation` 后必须走共享 Skill 的宿主确认流程。已有 Profile 要切换默认 Key 时仍用 `profile apikey refresh/use`。这些命令都不能修复 Agent Plan 个人版专属 Key 或团队版 Running 席位 Key，普通池里有 Key 不代表 Plan profile 可用。
+- SSO 首次登录会按 profile 类型从不同来源拉 Key，并把选中的 Project 写入对应 profile：`platform` / `coding-plan` 个人版走普通池，`agent-plan` 个人版走 `Scene=RealAgentPlanPersonal`，团队版走 `GetSeatInfo.Result.ApiKey`。
+- 真人 TTY 下，普通池为空会询问是否创建一把全资源 Key；Project 使用当前具体值，账号全部资源/空值回退 `default`，名称与控制台一致为 `api-key-YYYYMMDDHHmmss`。确认后只写一次，再最多读 3 次状态；拒绝或非 TTY 时不创建。
+- Agent Plan 个人版若专属记录存在但状态非 Active（如 `Restricted`），TTY 会说明旧 Key 将立即失效并询问是否轮转。确认后只轮转一次，再最多读 3 次状态；第一轮 Active 即结束。无专属记录、仍有 Active 记录但明文不可读、拒绝或非 TTY 时不轮转。
+- 如果所选 profile 的 API Key 获取报错（例如 Agent Plan 轮转后检查 3 次仍为 `Restricted`），TTY 不再让该局部故障回滚整个 SSO：已选 region/project 保持不变，失败类型从本轮候选中移除，然后重新展示消费场景选择。失败类型不会在后续 backfill 中再次调用 fetcher；用户改选 Coding Plan/platform 时各自仍使用自己的 Key 池，不发生跨池降级。
 - 临时选择另一套已存在的上下文使用 `--profile <name>`；永久切换使用 `arkcli profile use <name>`
 - 需要重选 Project 时使用 `arkcli profile project [<name>]`。根命令不再提供 `--project-name`，`ARK_PROJECT_NAME` 也不参与运行时解析
 

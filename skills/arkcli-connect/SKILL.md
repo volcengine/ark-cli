@@ -12,7 +12,7 @@ metadata:
 
 **前置：** 先用 Read 读 [`../arkcli-shared/SKILL.md`](../arkcli-shared/SKILL.md) 获取共享安全规则。
 
-把 arkcli 内嵌的 skills 同步到本机 AI Agent（Claude Code、Cursor、Gemini CLI 等）的 skills 目录。**纯本地文件操作，不需要认证。**
+把当前版本的 Skills 同步到本机 AI Agent。公网 npm 安装从本地平台子包读取；`--refresh` 校验本地文件，缺失或损坏时从 npm 获取当前版本的同平台子包。
 
 ## 调用形态（子命令仍只有这三个）
 
@@ -57,6 +57,6 @@ metadata:
 - **多路径扫描特例**：Codex 同时扫 `~/.codex/skills`(CODEX_HOME) 和共享的 `~/.agents/skills`；Pi 同时扫 `~/.pi/agent/skills` 和共享的 `~/.agents/skills`。若两处都装 arkcli，会把每个 skill 列**两遍**或报同名冲突。因此 `+connect` 把 Codex / Pi 的 skill 都装进共享的 `~/.agents/skills`(与 cline/warp 去重成一份)，靠 `~/.codex` / `~/.pi/agent` 目录存在来检出对应 agent；legacy 私有目录只删除带旧 manifest 的 owned Skills，或与当前官方树逐字节一致的迁移副本，未知/修改过的同前缀条目保留
 - `list` 只扫描本地文件系统，不写入、不联网、不需要认证
 - 支持的 agent 列表硬编码在二进制里，新增 agent 需要重新编译
-- `npm install` arkcli 时 postinstall **会自动跑 `+connect`**：在能打开 `/dev/tty` 的交互式终端上按 authoritative catalog 规则更新检测到的所有 agent，无需用户确认；成功时只输出唯一安装目标数、对应 Agent 名称和安全卸载命令 `arkcli +connect uninstall`，不会逐目录展开进度明细。它不会执行 `--purge-prefix`。CI / 非交互终端 / 拿不到 `/dev/tty` 一律静默跳过；想完全静音可设 `ARKCLI_SKIP_POSTINSTALL=1`
+- 公网 npm 安装完成后，显式运行 `arkcli +connect` 将 Skills 同步到 Agent。
 
 详细行为、错误码、输出示例见 [`references/arkcli-connect.md`](references/arkcli-connect.md)。

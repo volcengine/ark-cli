@@ -1,8 +1,8 @@
 # 版本检查与显式升级
 
-本 reference 只负责回答“当前版本是否最新”和执行用户明确要求的升级。它不访问业务账号，不需要先跑 `auth status`。
+本 reference 负责安装后的默认入口、回答“当前版本是否最新”和执行用户明确要求的升级。它不访问业务账号，不需要先跑 `auth status`。
 
-`update.mode` 的读取、写入、默认值和 automatic production gate 属于 [`../../arkcli-config/SKILL.md`](../../arkcli-config/SKILL.md)。不要因发现新版本或仅看到 postinstall enrollment 就推断 active automatic consent；gate 开启后的新安装 pending、首次宽限、手工重装暂停与版本锁定流程以 config Skill 为准。
+`update.mode` 的读取、写入、默认值和 automatic production gate 属于 [`../../arkcli-config/SKILL.md`](../../arkcli-config/SKILL.md)。不要因发现新版本或仅看到 postinstall enrollment 就推断 active automatic consent；新安装 pending、registry latest reconciliation、exact receipt 换发与版本锁定流程以 config Skill 为准。
 
 本 reference 的所有 Agent 命令都必须携带下方 `ARKCLI_CALLER_TYPE=ai_agent` 等 caller metadata。它不仅用于归因，也保证 AI Skill 不消耗人工首次宽限、不激活 exact consent、不调度 automatic。不要删除这些变量后用 Agent 模拟人工命令。
 
@@ -52,7 +52,9 @@ arkcli update --yes
 
 显式 `arkcli update` 和 `arkcli update --check` 在所有更新模式下都可用；`disabled` 只关闭静默安装。`disabled` 仍允许隐式检查和版本提示。
 
-用户要求长期锁定版本时，不要只执行 npm 降级。先引导用户持久设置 `arkcli config set update.mode disabled`，再安装精确版本；新机器首次安装历史版本时，先对安装命令设置 `ARKCLI_NO_UPDATE_NOTIFIER=1`，随后持久写入 `disabled`。手工重装后 automatic consent 会暂停，不能声称旧授权仍然有效。
+后台 automatic patch 更新成功提交并释放更新锁后，会用新版二进制静默执行一次裸 `+connect`。Volc 的新版 Skills 已随同一版本的 CDN 产物进入安装目录；这里读取该版本的本地快照，不加 `--refresh`。同步输出写入 `update-apply.log`；若 Agent Skill 同步失败，CLI 更新仍保持成功，可查看日志后手工重试 `arkcli +connect`。
+
+用户要求长期锁定版本时，不要只执行 npm 降级。先引导用户持久设置 `arkcli config set update.mode disabled`，再安装精确版本。重装不得沿用旧 exact receipt：安装版本等于 registry 当前 `latest` 时不改 mode，已有 automatic 会换发 receipt；非 latest 持久化 disabled。安装 `@latest` 不会把 disabled 改回 automatic，恢复时先安装 latest，再显式设置 automatic。
 
 `update` 会启动外部 npm，属于 `opaque_external_execution`，不支持 `--dry-run`。不要伪造 Client Preview，也不要用 raw API 代替；用版本差异说明和明确确认完成安全闭环。
 
@@ -68,3 +70,25 @@ arkcli update --yes
 - macOS/Linux 的显式更新仍是手工 npm 升级语义；不要把 automatic 原子 cutover 描述成显式命令已采用的路径。
 
 不要用 cron、系统服务或 Agent 定时任务模拟自动更新，也不要因普通更新提示中断当前业务命令或改变其退出码。
+
+
+## 安装与默认入口
+
+最后一次成功安装选择默认入口，包含跨产品、npm/Native 切换和主动降级。用户在目标终端执行一条安装命令，命令内完成安装、入口校验和父 shell 生效。不同产品使用 `~/.local/share/arkcli-npm/{volc,byteplus}` 的独立 npm prefix，保留 npm 自己的包与 shim；不要使用无归属验证的 `--force` 或先卸载旧产品。
+
+Volc 的 Zsh 示例（Bash 改成 `--shell bash`）：
+
+```bash
+{
+  _arkcli_prefix="$HOME/.local/share/arkcli-npm/volc"
+  npm install -g @volcengine/ark-cli --prefix "$_arkcli_prefix" --include=optional --ignore-scripts &&
+  _arkcli_activation=$(node "$_arkcli_prefix/lib/node_modules/@volcengine/ark-cli/scripts/run.js" _install-entry --source npm --shell zsh) &&
+  eval "$_arkcli_activation"
+}
+```
+
+Native 固定安装器支持 `--activate-shell bash|zsh|sh`：先下载脚本文本，成功执行后捕获其 stdout，再由同一父 shell 求值。安装日志在 stderr，stdout 仅为已安装 CLI 的本地激活片段。PowerShell 在当前进程执行激活，传入实际 `$PROFILE`。
+
+受管入口位于用户 bin 的 `.arkcli-managed` 子目录，避开 npm 登记的旧 bin 文件；旧包卸载或后台更新不改变后来选择的入口。用户 alias/function 保留，遮挡时说明原因。安装退出码、实际裸命令路径、版本和编译期 product 分开核验。Agent 子进程不能修改用户已经打开的父终端；执行过一次子进程安装不能宣称用户当前终端已生效。
+
+原始裸 `npm install -g` 和 `curl | sh` 保留其安装能力，完整立即生效契约覆盖上述安装流程。此本地维护入口不支持 `--dry-run`，不得伪造 Client Preview 或把激活片段当作任意业务命令。

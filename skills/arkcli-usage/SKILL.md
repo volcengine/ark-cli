@@ -1,7 +1,7 @@
 ---
 name: arkcli-usage
 version: 1.3.5
-description: "ARK 用量查询:`usage stats`(Token / 请求数,5-30 分钟延迟)、`usage plan` / `usage balance --type plan`(套餐额度快照)、`usage plan-details`(仅 Agent Plan 按模型时间序列,套餐内/外拆分)、`usage balance`(余额:免费额度 / 媒资库 / 套餐)、`usage seats --with-usage`(团队席位用量 by seat)。Coding Plan 只有 quota 快照，不能用 stats 冒充按模型套餐明细。命中关键词:用量 / 用了多少 / 还剩多少额度 / 套餐用了几成 / 套餐内套餐外 / 每个 seat 消耗。**席位的列表 / 绑定 / 分配 / 轮换 APIKey 属管理范畴,走 arkcli-plans;本 skill 只回答用量。**动词路由:**用 / 消耗 / 多少** → 这里;**列 / 绑 / 分 / 轮换** → arkcli-plans。反触发：TTS/ASR/语音模型用量不支持查询，只能转 models search 说明广场发现边界。"
+description: "查询平台 Token/请求数、套餐额度快照、Agent Plan 按模型明细和团队席位用量。已发生调用的人民币金额、实际花费、用量折算费用优先转 arkcli-billing；目录询价转 pricing，明确要求按单价估算时才组合 usage 与 pricing。Coding Plan 只有额度快照，不提供按模型明细。席位列表/分配/轮换 Key 转 arkcli-plans；TTS/ASR 用量不支持查询。"
 metadata:
   requires:
     bins: ["arkcli"]
@@ -32,30 +32,47 @@ metadata:
 >
 > 用户问「我的套餐还剩多少额度」→ `plan` 或 `balance --type plan`(后者输出更精简);「我哪个模型用得最多」→ Agent Plan 用 `plan-details`，Coding Plan 只能用 `plan` 给 quota 快照并说明不支持按模型拆分;「我今天用了多少 token」→ `stats`;「我还剩多少免费额度 / 媒资库容量」→ `balance`;「**每个 seat 用了多少 / 团队席位用量分布**」→ `seats --with-usage`(纯管理类:谁绑了哪个 seat / 列出席位 / 分配席位 / 轮换 key → `arkcli-plans`)。
 
-## Step 0(MUST):查"我的用量"先按 profile 路由
+## Step 0：先分金额、数量与额度，再确认身份
 
-**所有"我的用量 / 我用了多少 token / 我的消耗"类问题,跑任何 `usage` 命令前必须先走这三步。** 否则会把"我的用量"等同于"我的 endpoint 用量",漏掉套餐 quota 桶 —— agent-plan 用户的主消耗就在套餐里,直接 `usage stats --mine` 经常 `data_count=0` 或严重不全。
+先看用户要交付的单位；句子中出现“用量”不决定查询入口：
 
-**核心原则:先查"自己这档 profile 的套餐桶",再查 endpoint 桶。** `profile.type` 决定"自己这档"是什么,模态决定"该模态在不在套餐覆盖内"。
+- **已发生用量折算人民币 / 实际花费 / 应付账单**：先读取 [`arkcli-billing`](../arkcli-billing/SKILL.md)，按其日期、个人归属和 T+1 规则查实际应付。此分支在任何 `usage stats` 或价格查询之前执行。用户同时要调用量时再另查 Usage，分别交付。
+- **模型 / 套餐目录多少钱、每 Token 单价**：读取 Pricing 做询价，不查个人账单或用量。
+- **明确要求目录单价估算 / 预算预测**：才读取 Pricing，与用户指定范围的调用量组合；结果标“估算”，披露免费额度、折扣、缓存及结算差异。已有实际费用问题遇到 T+1 未出账时，报告未结算部分，不自动改成估算金额。
 
-1. **探 profile.type**：`arkcli auth whoami --format json`，读取持久 Profile 摘要里的 `profile.type`（`platform` / `agent-plan` / `agent-plan-team` / `coding-plan` / `coding-plan-team`）。`profile show/list/keys list` 可能在线同步并回写 Key 库存或默认 Key，不得作为普通 Usage 准入；摘要缺字段时如实说明未知，不自动切 Profile、Key、default 或收费路径。
-2. **定模态**:用户点名模型/模态 → 只查该模态;没点名 → 全模态都覆盖(text / image / video 各按表走一遍)
-3. **按 (type × modality) 路由**(`①→②` = 先套餐桶、再 endpoint 桶;单格 = 只查 endpoint 桶):
+用户已明确套餐名称时，直接用 `usage plan --product <plan>`；Agent Plan 按模型明细用 `usage plan-details --product <agent-plan|agent-plan-team> --start <日期>`。Agent Plan Team 共享包用 `--plan agent-plan-team --type agent-plan-team-shared-pool`，它不是独立 plan，也没有 tier。订阅属于账号/子用户，**不是由 active profile.type 决定**；platform profile 不等于没有套餐，也不需要为查询先切成 plan profile。
 
-| profile.type | text 模型 | image 模型 | video 模型 |
-|---|---|---|---|
-| `agent-plan` / `agent-plan-team` | ① `arkcli usage plan`(+`arkcli usage plan-details --start <YYYY-MM-DD>`)<br>② `arkcli usage stats --start <YYYY-MM-DD> --mine` | ① `arkcli usage plan`<br>② `arkcli usage stats --start <YYYY-MM-DD> --mine` | ① `arkcli usage plan`<br>② `arkcli usage stats --start <YYYY-MM-DD> --mine` |
-| `coding-plan` / `coding-plan-team` | ① `arkcli usage plan`<br>② `arkcli usage stats --start <YYYY-MM-DD> --mine` | `arkcli usage stats --start <YYYY-MM-DD> --mine`<br>(套餐不覆盖) | `arkcli usage stats --start <YYYY-MM-DD> --mine`<br>(套餐不覆盖) |
-| `platform` | `arkcli usage stats --start <YYYY-MM-DD> --mine`<br>(无套餐) | `arkcli usage stats --start <YYYY-MM-DD> --mine` | `arkcli usage stats --start <YYYY-MM-DD> --mine` |
+- 平台 Token / 请求数 → `usage stats --start <日期>`；用户说“我的”时首条就带 `--mine`，追加 `--by model|endpoint|apikey` 不能删掉范围限制。
+- 套餐额度 → `usage plan` / `usage balance --type plan`；Agent Plan 明细 → `plan-details`；Coding Plan 只有 quota 快照，解释限制后停止，不补查平台桶冒充套餐明细。
+- “我的用量”未指明口径时，结合本轮上下文确认是平台 Token 还是套餐额度；仍有歧义就问这一项。只有用户明确要合并查看时才查多个桶，并分开报告，不能把百分比、AFP、Token 直接相加。
+- `subscribed:false` 只表示当前身份下该 SKU 没查到订阅，不证明其他身份无订阅，不触发自动切身份或平台查询。
 
-> **日期参数(必读)**:表中 `<YYYY-MM-DD>` 换成实际日期 —— `usage stats` / `usage plan-details` **必带 `--start`**(缺失 CLI 报 `required flag(s) "start" not set`,**不会**默认今天);`usage stats` 的 `--end` 缺省=今天。**从自然语言推导 `--start`**:"今天"→ `--start`=今天;"昨天"→ 昨天;"近 N 天 / 最近一周"→ 今天-(N-1);"本月/上月"→ 填月初到月末区间;**用户未指明任何时间词 → 默认 `--start`=今天、`--end` 缺省同今天**。`usage plan` / `usage balance` 无需日期。本 skill 其它处把命令简写(不带 `arkcli` 前缀、或省略 `--start`)时,执行前一并补全。
+身份核对遵守当前宿主的共享协议；已有执行上下文可复用，缺少摘要且确需核实时用 `arkcli auth whoami --format json`。普通查询不调用可能同步/回写 Key 的 `profile show/list/keys list`。确需另一身份时先确认目标，不能静默切 Profile、Key、Project 或账号范围。
 
-**为什么这么分:** Agent Plan 套餐自带生文 + 生图 + 生视频预置模型 → 三模态主消耗都在套餐;Coding Plan 套餐只自带生文 → 文本看套餐、图/视频借道 platform endpoint 池只能看 endpoint;Platform 无套餐 → 全走 endpoint 按量。
+**时间与交付：** `stats` / `plan-details` 必带 `--start`，没有 CLI 默认“近 7 天”；按用户时间词补齐 `--start/--end`，无日期时说明按今天查。长窗口按当前 reference 的限制分片，边界不重叠，保留用户原请求范围；无法覆盖的日期明确标注，不静默改成最近 30 天。回答同时标明口径、身份/范围、时间窗和数据延迟。
 
-**Step 0 边界:**
-- 套餐未订阅(`usage plan` 返 `subscribed:false`)→ 套餐桶为空,自然落到 `usage stats --mine`,不报错
-- CodingPlan 的 `usage plan-details`(按模型时序)后端不支持(见 [`references/arkcli-usage-plan-details.md`](references/arkcli-usage-plan-details.md));coding-plan 文本桶只能 `usage plan` 看 quota 百分比,不能按模型拆
-- endpoint 桶查法、撞空 fallback(endpoint→apikey)见下方「快速决策」与 [`references/arkcli-usage-stats.md`](references/arkcli-usage-stats.md)
+### 数值与范围交付
+
+- `usage stats` 输出的顶层 `totals` 汇总本次所有返回记录；点名模型/品牌时按实际模型身份筛选并重新计算，不能把混合模型合计全归给目标模型。“我想查询”只是请求主语，不自动收窄为本人创建的资源；“我的用量/我创建的 Endpoint”才采用本人归属，且不改当前身份和 Project。
+- 套餐逐项以 `items[].product/edition/tier/seat_id` 标识身份，以同一项 `periods[].label/used/total/percent/reset_at` 生成正文和卡片；提交前比对二者数值、单位和周期。团队版和个人版不能因为档位名相同就复用额度；静态价格/套餐目录不能覆盖实时 `total`。
+- 排查套餐限额或交付额度快照时，按“套餐/版本/席位 → 周期 → 已用/总额/余量（原单位） → 已用百分比 → 重置时间（含时区）”逐项交付本轮返回值；卡片无法完整承载时用 Markdown 保留这些字段。只有同周期、同单位的真实 `used/total` 才计算余量；缺字段写未返回。不能只给百分比表而省略已有的绝对余量与重置时刻，也不能只摘一个健康窗口就宣称全部配额健康。
+- Coding Plan 仅有百分比、缺少 `used/total` 时只展示已有百分比与重置时间，不推算绝对额度、次数或 Token。缺字段、失败项和零消耗分开，不从另一个 SKU 填数。历史限额报错与当前快照分开标明，不能把当前未耗尽反推为历史报错不可能发生。
+
+### 限额报错：历史事实、当前快照与恢复条件
+
+用户贴出 `AccountQuotaExceeded` 或带重置时刻的套餐限额报错时，先保留原错误码、时间和已知套餐；需要错误目录解释时可转 [`arkcli-doctor`](../arkcli-doctor/SKILL.md)，近似错误码不能冒充原码。用 `usage plan` 查当前快照，按上方字段交付；查询失败或某桶失败时保留未知。
+
+- 原重置时刻已过去，只能说明那次窗口已经过去；当前快照未耗尽，只能证明本轮所查身份和套餐的额度状态。仍有新报错时需要它的时间、错误码、套餐/调用上下文；没有客户端日志，不把“自动重试旧请求”“客户端缓存”当成已知原因，也不由额度正常保证调用必然成功。
+- 恢复建议按实际 `product/edition` 区分。等待时引用对应窗口真实 `reset_at`；升配时转 [`arkcli-plans`](../arkcli-plans/SKILL.md) 并按该套餐文档说明生效条件，不把 Coding Plan 的时效规则推广到 Agent Plan。Agent Plan 文档中的“超额后付费”是有资格、服务开通和计费条件的恢复选项，不能笼统说所有套餐“只能等待”；Coding Plan 不自动继承该选项。
+- `usage plan` 的额度字段和 `plans get` 的订阅状态都不包含超额后付费开关，不能由这些返回值宣称已开启或已关闭。说明该选项会产生额外费用、需用户自行决定；本轮排障不启用开关、不升配、不切换收费路径，也不发送推理请求试探额度是否恢复。当前未超限时无需执行恢复操作。
+
+### 空结果与归属排查
+
+1. 区分命令失败、成功但空、存在 records 但合计为零；三者不能互相代替。
+2. 核对日期/时区、聚合延迟、所选口径、身份以及实际生效的 Project/过滤条件。近期记录未进入聚合不代表调用未发生；账号全范围不等于有所有资源权限，也不能先断言是 Project 隔离。
+3. Volc 个人平台统计仅在成功为空，或 CLI 明确报告本人没有 Endpoint 时，保留原日期/过滤条件改查 `--mine --mine-by=apikey`；已显式选 API Key 维度就不重复。鉴权、权限、网络错误不是空结果。CLI 提示 `omit --mine` 只列出另一种命令范围，不代表用户同意扩大查询。第二层为空或资源筛选失败时停在本人范围，分别报告空结果或未能取得结果；仅在用户另行明确要求后查询账号全量。无法获得新回复时保留范围和未知项，不用他人用量补齐。
+4. 平台 `records` 的 `ModelEndpoint` 可交给 `infer endpoint get <id>`；`AuthToken` 是 Key 掩码标识，可用 `apikey.list` 的元数据核对归属，后缀有冲突时报告歧义，不取明文、不轮换 Key。
+5. Agent Plan `plan-details` 不提供 Endpoint / API Key 级归属，查到模型/Harness 消耗即到边界；Coding Plan 无模型/Harness 明细。不能跨口径拼出不存在的调用归属，也不因 CLI 报错改用记忆/检索结果充当账号数据。
 
 ## 适用场景
 
@@ -84,16 +101,17 @@ metadata:
   - `arkcli usage plan --product=X`:跳过探测,单查
   - **跟 `balance --type plan` 是同一份数据**;`usage plan` 输出完整(带 `subscribed` / `updated_at`),`balance --type plan` 精简(去掉元字段)。一般默认走 `usage plan`,只有用户明确把套餐余额跟"免费额度 / 媒资库容量"一起对账时,才走 `balance --type plan`(三 type 一起跑节省心智)
 - 用户问"我哪个模型用得最多 / 套餐内套餐外各占多少 / 团队某个子用户用得多":
-  - `arkcli usage plan-details`(默认近 7 天 Day 粒度,AgentPlan personal)
+  - `arkcli usage plan-details --start <YYYY-MM-DD>`（Day 粒度，Agent Plan personal；显式补日期）
   - `arkcli usage plan-details --product=agent-plan-team`(团队版,自动找 caller seat 或显式 `--seat <id>`)
+  - `arkcli usage plan-details --plan agent-plan-team --type agent-plan-team-shared-pool --start <日期>`(共享包,当前 Project 唯一影子 seat,不支持 `--all-seats`)
   - **Coding Plan 例外**：不执行 `plan-details` 或 `stats`；只执行 `arkcli usage plan --product coding-plan`(团队版用 `coding-plan-team`)，并明确该结果只是 quota 快照、不是本周按模型明细，然后停止。用户未另行要求 platform / Endpoint 用量时，不主动补跑 `usage stats`。
 - 用户问"我的用量 / 我今天用了多少 token / 我的 endpoint 消耗":
-  - **先过 Step 0(本文档顶部)定 profile.type + 模态**:agent-plan / coding-plan(text 模态)要**先**查套餐桶(`usage plan`;agent-plan 再加 `usage plan-details`),再做下面的 endpoint 桶;platform、或 coding-plan 的 image/video 模态直接进 endpoint 桶 —— 别把"我的用量"等同于"我的 endpoint 用量"
+  - 先按 Step 0 确定口径；明确的平台 Token / Endpoint 问题直接查下述平台桶，不因 profile.type 自动追加套餐查询。
   - 如果用户点名的是语音模型或 TTS / ASR 场景 → **不要继续查 usage**；当前 arkcli 只承认语音模型广场发现，不支持语音模型用量查询
   - **火山:** 先 `arkcli usage stats --start <YYYY-MM-DD> --mine`（默认 endpoint 维度）
     - 返回 `data_count > 0` → 直接从 `totals` 取合计
     - 返回 `data_count=0`（用户没有 Endpoint 或近期未通过 Endpoint 调用）→ 立即重试 `arkcli usage stats --start <YYYY-MM-DD> --mine --mine-by=apikey`
-    - **⛔ 禁止退化为不带 `--mine` 的全量查询** —— 全账号数据（data_count 极大）≠ "我的用量"；必须始终保持 `--mine` 范围
+    - 不自动退化为账号全量；第二层也成功为空时，可询问用户是否另查整个账号。明确同意后按 [stats 的第三层流程](references/arkcli-usage-stats.md#空结果的完整排查链) 保留其他参数、只移除 mine 限定，并标明“账号全量，可能包含其他用户”。这不是个人用量，也不授权切身份。
 - 用户问"我每个 APIKey 用了多少":
   - **火山:** `arkcli usage stats --start <YYYY-MM-DD> --mine --mine-by=apikey`,从 `records[].AuthToken` 拆分
 - 用户问"我账上还有多少免费 token / 模型免费额度 / 媒资库还能存多少":
@@ -107,7 +125,7 @@ metadata:
 
 ## Agent 快速执行顺序
 
-1. 先确认认证状态;不确定时先看 `arkcli auth status`
+1. 先按 Step 0 选定金额、数量或额度入口；需要核对缺失的身份摘要时遵循共享协议。
 2. 先做最小查询,再逐步加时间范围和分组条件
 3. 结果异常时,先检查 profile / region / API Key 来源是否正确,再怀疑数据本身
 4. 如果用户要按 endpoint 看 usage,最好先确认 endpoint-id 已知
@@ -127,7 +145,7 @@ metadata:
 |------|------|
 | [`usage stats`](references/arkcli-usage-stats.md) | 查询推理用量(Token / 请求数,按日 / 小时聚合,按 token 计费的 inference 视角) |
 | [`usage plan`](references/arkcli-usage-plan.md) | 查询订阅套餐的额度快照(AgentPlan / CodingPlan,5h / weekly / monthly / session 周期的"用了多少 / 还剩多少 / 几号刷新")。默认探所有 4 个 SKU |
-| [`usage plan-details`](references/arkcli-usage-plan-details.md) | 查询 AgentPlan **个人版 + 团队版** 按模型 / Harness 的时间序列调用明细(套餐内 vs 套餐外拆分)。默认近 7 天,`--product=agent-plan-team` 切团队版 |
+| [`usage plan-details`](references/arkcli-usage-plan-details.md) | 查询 AgentPlan **个人版 + 团队版 + 共享包** 按模型 / Harness 的时间序列调用明细(套餐内 vs 套餐外拆分)。必传 `--start` |
 | [`usage balance`](references/arkcli-usage-balance.md) | 余额视角统一入口 `--type free-quota / media-asset / plan`(模型免费推理额度 / 素材库容量 / 套餐余额) |
 | [`usage seats`](references/arkcli-usage-seats.md) | **Admin 视角** 列举企业版套餐下所有席位(SeatID / 绑定子用户 / billing 状态)。子用户调通常 AccessDenied |
 

@@ -2,6 +2,10 @@
 
 创建一个推理接入点（Endpoint）。
 
+## 创建前置：capability 检查
+
+创建前先执行 [`arkcli infer endpoint capability get`](arkcli-infer-endpoint-capability.md) 确认目标模型可部署、支持哪些部署形态——这是固定前置，不能跳过，也不要等 create 报错再回头补查。基础模型传 `--model [--version]`，自定义模型（`cm-*`）传 `--custom-model-id`，二者互斥。
+
 ## Usage
 
 ```bash
@@ -12,17 +16,18 @@ arkcli infer endpoint create [flags]
 
 | Flag | Type | Description | Required |
 |------|------|-------------|----------|
-| `--model` | string | 模型 ID（基础模型或自定义模型） | Yes |
+| `--model` | string | 模型 ID（基础模型或自定义模型；`cm-*` 自定义模型 ID 也传给本 flag，没有独立的 `--custom-model-id`） | Yes |
 | `--name` | string | Endpoint 名称 | Yes |
 | `--billing-method` | string | 计费 / 推理方式；当前仅支持 `token`，不传时保持默认行为 | No |
-| `--rpm` | int | 速率限制 RPM | No |
-| `--tpm` | int | 速率限制 TPM | No |
+| `--rpm` | int | 速率限制 RPM（每分钟请求数）；应与 `--tpm` 成对传递 | No |
+| `--tpm` | int | 速率限制 TPM（每分钟 token 数）；应与 `--rpm` 成对传递 | No |
 | `--dry-run` | bool | 输出本地创建计划，不调用模型查询、开通或创建 API | No |
 | `-h`, `--help` | | help for create | No |
 
 Client Preview 的 `ModelReference` 与模型开通检查依赖在线信息，因此输出为
 `fidelity=partial` 并列出 `unresolved`。它不是服务端 validation，也不证明模型
 已开通或请求会被接受。
+
 
 ## 模型未指定时
 
@@ -60,6 +65,7 @@ arkcli infer endpoint create \
   --model doubao-seed-2-0-pro-260215 \
   --name my-token-endpoint \
   --billing-method token
+
 
 # 典型返回
 {
@@ -124,6 +130,7 @@ arkcli +deploy ...
 
 ## 注意事项
 
+- `--rpm` / `--tpm` 应**同时传或同时不传**：只传一个会让另一维由服务端默认值补全，用户预期的限流策略（如"只限制 rpm"）并未真正生效。用户只要求限制一个维度时，提醒其 RPM 是请求频率维度、TPM 是 token 用量维度，建议两个维度一起规划
 - `infer endpoint create` 偏向标准资源创建
 - `+deploy` 偏向”创建 Endpoint + 模型开通/复用检查/profile 同步”的任务工作流
 - 二者都会创建 Endpoint，不应串行重复执行
@@ -134,6 +141,7 @@ arkcli +deploy ...
 ## 参考
 
 - [arkcli-infer-endpoint](../SKILL.md) -- infer endpoint 能力概览
+- [arkcli-infer-endpoint-capability](arkcli-infer-endpoint-capability.md) -- 创建前置的部署能力查询
 - [arkcli-infer-endpoint-get](arkcli-infer-endpoint-get.md) -- 查看 Endpoint 详情
 - [arkcli-infer-endpoint-start](arkcli-infer-endpoint-start.md) -- 启动 Endpoint
 - [arkcli-infer-endpoint-stop](arkcli-infer-endpoint-stop.md) -- 停止 Endpoint

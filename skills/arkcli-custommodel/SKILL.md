@@ -1,7 +1,7 @@
 ---
 name: arkcli-custommodel
-version: 1.0.1
-description: "arkcli 自定义模型仓库管理：从 TOS 导入自定义模型、查询/筛选自定义模型、查看详情、改名、删除、查询可用量化模式、量化已就绪的模型。任何提到自定义模型 ID（`cm-*`）的管理、部署准备，或要求用 `cm-*` 直接对话/推理/试效果的边界判断，都必须使用本 skill。注意：查询火山**公共基础模型**（doubao 等 foundation models）走 arkcli-models；本 skill 只管账号下的自定义模型仓库。"
+version: 1.0.2
+description: "arkcli 自定义模型仓库管理：从 TOS 导入自定义模型、查询/筛选自定义模型、查看详情、改名、删除、查询可用量化模式、量化已就绪的模型。任何提到自定义模型 ID（`cm-*`）的仓库生命周期管理，或要求用 `cm-*` 直接对话/推理/试效果的边界判断，都必须使用本 skill。**反触发：查 `cm-*` 支持的部署形态/能力（capability）走 arkcli-infer-endpoint 的 `arkcli infer endpoint capability get --custom-model-id`；用 `cm-*` 创建 Endpoint 走 arkcli-deploy（普通创建）或 arkcli-infer-endpoint（显式 raw CRUD），本 skill 不接管创建。**注意：查询火山**公共基础模型**（doubao 等 foundation models）走 arkcli-models；本 skill 只管账号下的自定义模型仓库。"
 metadata:
   requires:
     bins: ["arkcli"]
@@ -34,6 +34,8 @@ metadata:
 ## 反唤起信号
 
 - 找官方基础模型 → 用 [`../arkcli-models/SKILL.md`](../arkcli-models/SKILL.md) 的 `search/list/get`
+- **查 `cm-*` 的部署形态/能力**（"这个自定义模型能不能部署 / 支持哪些部署方式"）→ 转 [`../arkcli-infer-endpoint/SKILL.md`](../arkcli-infer-endpoint/SKILL.md) 的 `arkcli infer endpoint capability get --custom-model-id <cm-id>`，不要用本 skill 的 get 代替能力查询
+- **用 `cm-*` 创建 Endpoint** → 普通创建转 [`../arkcli-deploy/SKILL.md`](../arkcli-deploy/SKILL.md)（`+deploy`）；显式 raw CRUD / 脚本化转 [`../arkcli-infer-endpoint/SKILL.md`](../arkcli-infer-endpoint/SKILL.md)（`infer endpoint create --model <cm-id>`，且先 `capability get --custom-model-id` 做前置）
 - 直接调用自定义模型推理 → 必须先 `+deploy`，再走 `+chat` / `+gen`
 - 触发模型微调任务（customization job 本身）→ 转 [`../arkcli-train-finetune/SKILL.md`](../arkcli-train-finetune/SKILL.md)
 - **从精调任务的 step（`global_step_N`）注册成 `cm-`**(=「导出训练产物」)→ 转 [`../arkcli-train-finetune/SKILL.md`](../arkcli-train-finetune/SKILL.md) 的 `arkcli train finetune artifacts list / export`，**不要**用本 skill 的 `upload`(那是给"用户自己的 TOS 文件"用的,后端 Action `UploadModel`;mcj 输出走 `CreateCustomModel`,完全不同的 API)
@@ -43,7 +45,7 @@ metadata:
 
 - 用户要求“用 `cm-*` 直接对话/推理/试效果”时也必须加载本 skill。明确说明 `cm-*` 是自定义模型资源 ID，不能直接传给 `+chat` / `+gen`；推理前需要单独获得或部署 Endpoint。
 - 该请求本身不授权部署、查询账号下 Endpoint 或发起推理。未经用户继续授权，不执行 `arkcli +deploy`、`arkcli +chat`、`arkcli infer endpoint list`，也不拼接 `jq` 等扫描方案。
-- 只说明边界和下一步选择；用户明确要求继续部署后，才转 [`../arkcli-deploy/SKILL.md`](../arkcli-deploy/SKILL.md) 并遵守其确认流程。
+- 只说明边界和下一步选择；用户明确要求继续部署后，才转 [`../arkcli-deploy/SKILL.md`](../arkcli-deploy/SKILL.md) 并遵守其确认流程（部署前的能力确认走 `arkcli infer endpoint capability get --custom-model-id`，见 [`../arkcli-infer-endpoint/SKILL.md`](../arkcli-infer-endpoint/SKILL.md)）。
 
 ## 核心概念
 
@@ -74,8 +76,8 @@ metadata:
 
 仅当用户的最终目标是“把我的自定义模型部署成 Endpoint”、但没有给出唯一 `cm-*` 时执行本节；用户已明确给出 `cm-*` 时跳过。
 
-1. 只执行一条只读查询：`arkcli models custommodel list --mine --statuses ready --page-all --page-delay 500 --format json`。这条候选查询一轮最多执行一次；即使返回认证、配置或网络错误，也不得换一种写法重试或扫描本地配置。
-2. 候选只能来自本轮结构化结果。查询失败、结果字段不完整或无法确认已取全时，停止并原样说明原因；禁止凭记忆补 `cm-*`，也禁止先执行部署。
+1. 先执行同范围只读查询：`arkcli models custommodel list --mine --statuses ready --page-all --page-delay 500 --format json`。保留退出码与 stderr，不能把认证、权限或网络失败当作空清单；认证/权限错误按 shared 处理，不扫描凭证或自动切身份。
+2. 候选只能来自本轮完整结构化结果。输出被宿主截断时，先读取工具保存的完整文件；确实没有完整捕获时，允许把同一只读查询的 stdout 重新落盘，stderr 单独保留，再用 `jq` / `sed` 检查 `result.items` 与分页信息。该同范围补查一轮最多执行一次，不循环重试。`jq` 空结果或字段缺失时先核对当前 reference 与原始 JSON，不盲猜字段、不凭记忆补 `cm-*`。分页未取全、补查仍失败或关键字段仍缺失时，说明具体边界并停止；拿全候选前不出选择题，更不执行部署。
 3. 按 0 / 1 / N 收敛：
    - 0 个：停止，提示用户先 upload、量化或完成精调产物导出。
    - 1 个：复述该模型的 `id / name / foundation_model / create_time`，将它作为唯一目标转交 `arkcli-deploy`。

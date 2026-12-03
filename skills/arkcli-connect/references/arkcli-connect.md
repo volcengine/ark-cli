@@ -12,7 +12,7 @@
 6. `--path` 模式是隔离操作：只在该目录收敛当前 catalog 与旧 manifest，并保留其他不同名条目；不扫描 agent、不清 legacy 私有目录、不删除 `byted-ark-*` conflicting skills、不 patch Claude/opencode 等 harness 配置。
 7. `list` 是只读，不需要认证；其他子命令也不需要认证。
 8. 多个 agent 共享同一 skills 目录时，按路径自动去重，只更新一次。Codex / Pi 统一安装到 `~/.agents/skills`；legacy 私有目录只删除带旧 manifest 的 owned Skills，或与当前官方树逐字节一致的迁移副本，未知/修改过的同前缀条目保留。
-9. `npm install` 触发的 postinstall 在交互式终端上**自动**跑 `+connect`，不再问 `[y/N]`；CI / 非交互终端静默跳过；详见下文「postinstall 行为」。
+9. 公网 npm 安装后，执行 `arkcli +connect` 同步平台子包携带的 Skills。
 
 ## 行为细节
 
@@ -66,11 +66,6 @@ Installing M skill(s)...
 Done. Installed M skill(s) × N agent(s) = total.
 ```
 
-npm postinstall 自动安装：
-```
-✓ 已将 ArkCLI Skills 安装到 N 个 AI Agent（claude-code/ codex/ opencode）。
-  如需移除 ArkCLI 安装的 Skills：arkcli +connect uninstall
-```
 
 安装到指定目录：
 ```
@@ -99,15 +94,6 @@ Done. Removed K skill(s) total.
 
 注意：默认卸载里的 K 只包含 manifest 记录且摘要未变化的 managed Skills。只有用户明确确认并追加 `--purge-prefix` 时，才删除目标中的所有 `ark-` / `arkcli-` 前缀目录或软链。
 
-## postinstall 行为
-
-`npm install` arkcli 时触发 `scripts/postinstall.js`，该脚本：
-
-1. 检查逃生阀：`ARKCLI_SKIP_POSTINSTALL=1` 或 `CI=true` 直接跳过
-2. 校验 platform/arch + binary 是否存在；不在支持名单或文件缺失（例如 `--ignore-scripts`）静默跳过
-3. 尝试打开 `/dev/tty` 双向 fd；拿不到（管道、Windows 等无 controlling tty 场景）静默跳过
-4. 直接以 `+connect` 启动平台对应的 binary，stdout/stderr 接到 tty；成功时只展示唯一安装目标数、对应 Agent 名称和安全卸载命令，不逐目录展开进度明细。自动路径使用同一 authoritative catalog 事务，绝不隐式启用 `--purge-prefix`
-5. 任何失败一律 `exit 0`，不阻断 npm 主链；想完全静音设 `ARKCLI_SKIP_POSTINSTALL=1`
 
 ## 常见提示与错误
 
