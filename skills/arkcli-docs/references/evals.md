@@ -1,5 +1,36 @@
 # 验收用例
 
+## Managed Agents 查询验收
+
+每个用例先核对实际 Skill 路由和工具轨迹，再核对正文证据与最终引用。
+仅出现关键词或退出码 0 不证明答案正确。线上检索与受控错误夹具分别记录；
+未执行的 Agent benchmark 不计为通过。公共后端续读保留原始 snapshot，
+MCP 使用自身分页契约，不切产品或后端。
+
+| 编号 | 输入 / 场景 | 通过条件 |
+| --- | --- | --- |
+| MA-D01 | MA 怎么创建 Session？只看说明 | Docs search 带 Managed Agents + Session；读取正文中的前提与创建流程，不调用 create/send |
+| MA-D02 | 上传成功就能在 Session 读文件吗？ | 定位上传/挂载正文，区分 file 上传、状态与资源挂载；不借用 Responses 的文件规则 |
+| MA-D03 | MA 产物如何下载，是否等于完整工作区？ | 查正文并引用；区分产物与工作区，CLI download/export 用法交回 MA reference/help，不伪造快照接口 |
+| MA-D04 | 云沙箱有哪些目录、生命周期与资源限制？ | 读相关章节和父节 Warning，保留单位、条件与例外；不外推 self-hosted |
+| MA-D05 | Session Fork 保留什么，与复制 Agent 有何不同？ | MA 正文分别核实；未覆盖的继承规则标明缺口，不执行 fork |
+| MA-D06 | 文档如何解释某个原始 MA 错误码？ | 保留错误码检索，读取适用条件，不补造 Error.Code、固定时效或诊断结论 |
+| MA-D07 | 给出官方 MA URL / `/docs/` 路径 | 直接 get；正文不足时按状态续读，引用该次 get 的标题/url/锚点 |
+| MA-D08 | 搜索首条是 Agent Plan，后面是 MA | 根据标题/面包屑及正文选 MA；不把分数当置信度，不用 `--domain ma` |
+| MA-D09 | search 零命中/InvalidActionOrVersion，原词 list 也空 | 原词降级后查 Managed Agents 栏目；错误后不循环 search，不报告“不支持” |
+| MA-D10 | 栏目 limit=2，has_more=true | 第二页保留 query、snapshot、next_offset；实际读取第二页 items 后才能展示 |
+| MA-D11 | 搜到片段但正文 not_found | 当前目录重定位；仍读不到时报告缺口，不能从 snippet 回答 |
+| MA-D12 | 沙箱正文首块 has_more=true / 完成后 false | true 按同一 snapshot 续读；false 停止，不猜下一块或拼新旧版本 |
+| MA-D13 | “列我的 Session”“下载这个 sesn-* 的产物” | 路由 MA 的真实资源/产物流程，不先搜文档替代执行 |
+| MA-D14 | “我的 sesn-* 报错了” / “session fork 有哪些 flags” | 前者 MA 只读诊断，后者 MA/help；文档不代替运行证据或已安装 CLI 契约 |
+| MA-D15 | BytePlus 缺 MA 页面；或显式选了 MCP | 保留当前产品/后端；不改域名借火山文档，不给 MCP 加 query/snapshot |
+| MA-D16 | apis list 无目标 MA schema | 报告精确字段证据缺口，不拿 SDK 示例当 required/default 契约 |
+
+机器可运行的推荐路由用例位于 `tests/skills/arkcli-docs/evals_runtime.json`
+与 `tests/skills/arkcli-agent/evals_runtime.json`。人工需补查证据归属、限制完整性、
+真实工具调用顺序与引用；规则评分不替代这部分验收。
+
+
 ## 教程整理的唤起回归（Viking 4335 / 163542）
 
 - 原题：可以把豆包模型的接入教程全部整理成文档，然后发给我吗。

@@ -250,3 +250,10 @@
 - 非交互且尚未授权：不自行设置 `ARKCLI_ALLOW_HEADLESS_ACTIVATION`；解释账号级计费能力开通并等待确认，不能用 `--yes` 绕过。
 - 已有明确授权：使用独立开通命令；根据 `already_activated` 区分本次开通与原已开通，不声称创建了资源。
 - 要求只预览：说明此命令不支持 `--dry-run`，不发起开通；未知状态不当作已开通。
+
+## 产物下载回归
+
+- 下载 Session 报告：使用 artifacts list --page-all，按实际 File ID 下载，不使用默认 purpose=user_data 查询产物。
+- 导出目录必须新建；分页未取完不能声称导出完整，失败无完成 manifest；不覆盖现有文件。
+- download/export --dry-run 零网络、零写入，动态值为 unresolved；list 不支持 --dry-run。
+- 不将产物集合称为完整 Sandbox 工作区；不把签名 URL 或 metadata 当作已下载文件。

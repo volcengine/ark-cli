@@ -2,6 +2,24 @@
 
 `session resources list/get/add` 是数据面命令，支持显式 `--api-key` / `--base-url`。显式地址必须同时提供显式 Key，且地址应为 MA 数据面地址，不是 BYOK 模型的 BaseUrl；只提供 Key 时使用当前产品、Region、环境的 MA 标准地址，不继承套餐路由。普通 `session create/get` 仍使用控制面认证；带 InitEvents 的创建例外，认证规则见下文。
 
+### 产物下载与工作区交付
+
+`/workspace` 是工作目录；需要交付的文件必须写入 `/mnt/session/outputs/`，由平台登记到当前 Session 的 Files API（`purpose=agent`）。查询产物优先使用下列命令，不能沿用 `file list` 的默认 `purpose=user_data`：
+
+```bash
+arkcli agent session artifacts list <session-id> --page-all --format json
+arkcli agent file download <file-id> --output ./report.pdf --format json
+arkcli agent session artifacts export <session-id> --output ./session-artifacts --page-limit 100 --format json
+```
+
+- `artifacts list` 使用 `GET /files?scope_id=<session-id>&purpose=agent`，默认每页 100、单页返回；`--page-all` 默认最多 10 页，`--page-limit` 调整预算。`--after` 接同一 Session 的 `last_id`。只有从第一页开始且 `listing_complete=true` 才表示本次列表已遍历完；不保证运行中 Session 后续不再生成文件。
+- 文件定位使用列表实际返回的 `id`、`filename`、`description`（若提供路径）；同名多条时核对精确 ID，不能选第一个。挂载文件用 `resources get --mount-path/--file-id` 取得 Session 副本 ID 后再下载。没有找到时区分分页截断、尚未登记、已过期/删除与仍在 `/workspace`，不能伪造 file ID。
+- `file download` 重新请求文件 metadata，附 `X-Ark-PreSignedURL-ExpiresAfter: 86400` 获取 `download_url`，通过不带 API Key 的 HTTPS 请求下载。401/403 时最多重取一次链接，文件身份/大小/文件名变化则失败。服务端未提供 URL 时明确报错，不猜 `/files/:id/content` 或拼 TOS 对象地址。
+- `--output` 必填且父目录必须存在；单文件与导出目录都不得已存在。下载完成后核对 metadata 的 bytes，输出本地 `sha256`；这是本地校验值，不是服务端 SHA256 认证。单文件上限 1 GiB，失败清理临时文件。
+- `artifacts export` 自动遍历全部页面，不需要 `--page-all`；超过预算时在下载前失败。每个文件放在编号子目录下，保留 basename，避免同名覆盖和远端路径越界。最后生成 `manifest.json`，包含 ID、原文件名、相对本地路径、大小、SHA256，不保存签名链接。中途失败保留已成功的文件，不产生完成清单；重试选择新目录。空列表导出为零文件清单，不能称作完整工作区。
+- 两种下载命令支持叶子级 `--dry-run`，仅展示零网络、零写入计划；动态文件列表、URL、大小与目标路径可用性列为 unresolved。`artifacts list` 是只读执行，不提供 `--dry-run`。
+- 交付前检查命令成功、清单与实际文件存在，给用户本地可访问的文件链接；CLI 在远程宿主执行时说明宿主位置，不把沙箱路径或临时签名 URL 当成本地交付。
+
 ## Env / Session
 
 ### Session 项目一致性

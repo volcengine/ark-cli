@@ -137,3 +137,10 @@ arkcli helper mcp codex --profile <agent-plan-large-or-max-profile> --capability
 验证内置及 custom：真实 configure 后 list/scoped status 均匹配；只保留 provider 名称、删除记录、改 URL/Key/model/选中 provider 均不能认领，DSH 必须检查独立凭证文件。无关偏好不影响识别；MCP-only 不算模型配置。reset 保留用户后改字段，再次 reset 不删除它们；Codex global/profile 和 DSH custom home/profile 互不影响。custom reset 恢复先前内置配置后应重新匹配其原记录。禁止把本地状态验证表述成客户端推理已通过。
 
 Desktop 原生写入回归：configure 后验证原生条目、appliedId、deploymentMode 和 ArkCLI receipt；连接或选择漂移不认领；无关偏好不影响；reset 恢复旧选择、保留用户修改、两端隔离且可重复；坏元数据整事务回滚。
+
+### Platform 模型分类回归
+
+- `Domains=["LLM"]` 且 `FilterTaskTypes` 含 `3D创作`：保留；`Domains=["Router"]`：保留。
+- 仅 `FilterDomains` / `TaskTypes` / `CustomizedTags` 含文本或聊天标签：不能准入；这些标签也不能否决 `LLM` / `Router`。
+- Domains 缺失、`Audio`、`ComputerVision`、`Embedding`、小写或带空白的枚举：拒绝；不把 CardView 版本的 `VLM` 当作原始 Domains。
+- 保留原有 Running、归属和内容生成 Endpoint 检查；展示资格不代表已完成模型推理验证。

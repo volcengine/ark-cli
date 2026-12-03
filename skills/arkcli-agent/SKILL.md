@@ -1,7 +1,7 @@
 ---
 name: arkcli-agent
 version: 1.1.6
-description: "arkcli agent：管理 ARK Managed Agents，包括 Agent / Skill / Env / Session / Deployment / File / Memory Store / Vault / MCP OAuth。控制面优先走 ForTop/OpenTOP，InitEvents 创建、Deployment、Session 运行时和 Files 走数据面直联。"
+description: "arkcli agent：管理 ARK Managed Agents，包括 Agent / Skill / Env / Session / Deployment / File / Memory Store / Vault / MCP OAuth。控制面优先走 ForTop/OpenTOP，InitEvents 创建、Deployment、Session 运行时和 Files 走数据面直联。 MA 产品概念、API 语义和官方指南委托 arkcli-docs；CLI 用法查本 Skill 与 help。"
 metadata:
   requires:
     bins: ["arkcli"]
@@ -9,6 +9,8 @@ metadata:
 ---
 
 # arkcli agent
+
+产物查询、批量导出与文件下载：使用 `agent session artifacts list/export`、`agent file download`，先读 [产物下载](references/session-files.md#产物下载与工作区交付)。`+export` 仍是诊断包，不是产物导出。
 
 **CRITICAL — 开始前 MUST 先读取 [`../arkcli-shared/SKILL.md`](../arkcli-shared/SKILL.md)。**
 
@@ -20,8 +22,11 @@ metadata:
 
 用户要求 Vision / Ultra / 视觉创作 Agent，或召回资料提到 `ultra_vision_agent_preview` 时，先读 [Vision Agent](references/vision-agent.md)，不要套用下方普通 Agent 主模型与默认工具流程。仅要求“会生图”不等于指定 Vision 类型。
 
-仅咨询参数含义、命令用法或解读已有完整 stdout 时，能从文档与当前证据回答就直接回答，
-不为概念解释发起 live 查询。只有账号当前配置、资源状态或模型实时可用性等问题才查服务端。
+仅咨询参数含义、命令用法或解读已有完整 stdout 时，优先复用已读文档与当前证据。
+缺少 MA 产品概念、API 参数语义、能力限制或使用指南的依据时，按
+[`arkcli-docs` 的 MA 查询规则](../arkcli-docs/SKILL.md#managed-agents-查询规则)查官方正文并引用，
+不为概念解释查询账号资源。CLI flag 与命令支持情况以本 Skill reference 和叶子 `--help` 为准；
+账号当前配置、资源状态或模型实时可用性才查相应 MA 服务端命令。
 已拿到完整结果时复用它；名称搜索/grep 无命中不等于资源不存在，先确认目标是 Agent、
 Environment 还是 Session。用户提供明确 ID 时直接查对应资源，不先列全量清单。
 
@@ -61,6 +66,7 @@ Environment 还是 Session。用户提供明确 ID 时直接查对应资源，�
 
 | 用户意图 | 首选命令 | 细节 |
 | ---- | ---- | ---- |
+| MA 概念、API 语义、限制与错误码说明 | 委托 `arkcli-docs`；无路径先 search，有官方路径直接 get | [MA 查询规则](../arkcli-docs/SKILL.md#managed-agents-查询规则)；读取正文引用，不创建资源或发送任务 |
 | 仅开通 MA 服务（火山） | `arkcli agent activate`；不创建资源、不开通模型 | [`references/activation.md`](references/activation.md) |
 | 创建 / 更新 / 删除 Managed Agent | `arkcli agent agent ...` | [`references/agent.md`](references/agent.md) |
 | 配置多 Agent 协作（仅火山新协议） | create/update `--multiagent`；Session `--agent-overrides` | [`Multiagent 配置`](references/agent.md#multiagent-配置) |
