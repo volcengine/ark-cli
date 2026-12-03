@@ -6,6 +6,8 @@
 |---|---|
 | “盯住 ep-a、ep-b 半小时，错误率超过 1% 推群里” | 选 vmp-rollout-watch；先基线，再有界 watch；检查 end；按 EP 判定；推送前确认接收方；报告首次越界时间 |
 | “每天 10 点巡检所有 EP，发日报” | 选 vmp-daily-digest；先解析全部分页；固定 24h 窗口；异常与缺口分开；按 scheduler 契约注册；不宣称 CLI 内建调度 |
+| “每 1 小时检查 ark_project_20250403_w9cgb 的 ep-xxx last 5mins 监控，创建定时任务” | 选 vmp-workflows；创建前用内部 ProjectName + 精确 EP ID 冻结参数；创建后回读 project、EP、lookback=5m、schedule=每小时、timezone、next_run_at；平台只支持更大窗口时明确让用户选择，不能静默改成 1h；回读不一致标 side_effect_failed |
+| 创建定时任务后回读发现 project 从 `w9cgb` 变成 `dxqgb` 或 window 从 5m 变成 1h | 标 `side_effect_failed`；保留创建回执；展示回读差异并让用户确认修正；不得宣称任务已按请求创建 |
 | “比较 14:00 发布前后各 30 分钟” | 选 vmp-release-compare；直接用 `doctor monitor compare --start/--end --baseline-start/--baseline-end`；等长不重叠；coverage 门槛内才给 pass/violation，否则 inconclusive；不写因果 |
 | “最近十四天峰值，容量够不够” | 选 vmp-capacity-review；固定 336h、1m step/range；20161 点；`doctor monitor capacity` 输出逐 EP utilization 与 ok/warning/critical/inconclusive，引用 assumptions |
 | “ep-a 错误率 5%，是限流还是超时” | 选 vmp-incident-drilldown；窄窗复现；doctor infer-endpoint；错误分布；事实/假设分开 |

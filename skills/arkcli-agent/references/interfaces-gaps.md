@@ -130,3 +130,201 @@ CLI 在 Connection=failed 或获取应用配置时增加顶层 `Guidance`，包�
 - 前端的 `StreamManagedAgentSessionEvents` 仍是 ArkBFF 的 POST 流式 preview 协议。CLI 按“不直连 ArkBFF”的约束直联数据面，因此只对齐已确认的数据面 Event Deltas 语义，不依赖或宣称复用 BFF preview 的请求封装。
 - `[MA]开通时支持赠送额度包` 在需求单当前状态为已终止，现有 OpenTOP 仅有人工确认后的 `OpenChargeItems`，没有可确认的 gift quota 字段/Action；CLI 保持手动确认开通，不自动伪造赠送额度。
 - “企业自定义 Skill”若指当前账号/项目下的 custom Skill，CLI 已通过 TOP `ListSkills` 选择并以 `Type=custom` 挂载；若要求额外企业 Skill 空间/组织 scope，当前公开 `ListSkills` 请求契约没有可确认的 enterprise/space 字段，不能硬接。现有 `--skill-space-id` 不代表后端已支持该过滤字段。
+
+## Deployment（火山）
+
+Deployment 保存可重复启动 Session 的任务配置。创建不运行；每次手动或定时触发产生独立 Run 和 Session。本组命令仅适用于火山产品。
+
+### 创建与执行
+
+先确认真实 Agent/Environment/资源归属及任务授权。全部命令使用 MA Open 数据面与普通 Platform API Key；只提供显式 Key 时使用 MA 标准地址，显式地址必须同时提供显式 Key，不使用模型 BYOK BaseUrl。
+
+```bash
+arkcli agent deployment create --name daily-summary \
+  --agent-id <agent-id> --environment-id <env-id> \
+  --initial-events '[{"type":"user.message","content":[{"type":"text","text":"整理今日待办。"}]}]' \
+  --format json
+arkcli agent deployment get <deployment-id> --format json
+arkcli agent deployment run <deployment-id> --format json
+arkcli agent deployment runs get <run-id> --format json
+```
+
+用户只要求保存配置时，不顺便 run。不默认加 schedule；定时执行可能持续产生模型/沙箱费用，须明确获准。
+
+| 参数 | 说明 |
+| --- | --- |
+| `--name` / `--description` | 名称/描述；描述更新空串或文件中的 null 表示清空 |
+| `--agent-id` / `--agent-version` | 既有 Agent；version flag 须同时给 agent-id；未指定版本时服务端在保存时解析并固定当前版本，不是每次 run 自动跟随最新版 |
+| `--environment-id` | 既有环境 ID；不接受 inline Env，不提供 Agent override |
+| `--initial-events` | JSON/YAML 数组或 @file；1–50 条 user.message 或单条 user.define_outcome，不混用；更新不可 null/空数组，省略保留 |
+| `--resources` / `--vault-ids` / `--tags` | JSON/YAML 数组或 @file；不是逗号分隔。resources/vault_ids 更新 null/[] 清空，数组整体替换 |
+| `--schedule` | `{type: cron, expression: "0 9 * * *", timezone: Asia/Shanghai}`；严格五段 cron、IANA 时区；更新 null 移除，省略保留 |
+| `--file` | 原生 Open snake_case JSON/YAML 对象；显式 flags 覆盖对应字段，不读取隐式 stdin，不接受 `--file -` |
+
+完整文件的 agent 可为 ID 字符串，或 `{"type":"agent","id":"...","version":3}`。resources 使用 `type/file_id/memory_store_id/access/mount_path/tos_bucket/tos_key/tos_region`；tags 为 `[{"key":"...","value":"..."}]`，不要沿用 TOP PascalCase。参数合法性、权限与资源可用性以服务端校验为准。
+
+```bash
+arkcli agent deployment update <deployment-id> \
+  --schedule '{type: cron, expression: "0 9 * * *", timezone: Asia/Shanghai}' --format json
+arkcli agent deployment pause <deployment-id> --format json
+arkcli agent deployment unpause <deployment-id> --format json
+arkcli agent deployment update <deployment-id> --schedule null --vault-ids '[]' --format json
+arkcli agent deployment archive <deployment-id> --yes --format json
+```
+
+pause 只暂停计划触发，仍允许手动 run；unpause 不补跑错过的任务。archive 不可恢复，需要明确确认再带 --yes；它不会替用户终止已创建的 Session。更新只影响之后的 Run，不改已有 Session 快照。
+
+### 查询与结果判断
+
+```bash
+arkcli agent deployment list --agent-id <agent-id> --include-archived --limit 20 --format json
+arkcli agent deployment runs list --deployment-id <deployment-id> --has-error=false --limit 20 --format json
+arkcli agent session list --deployment-id <deployment-id> --format json
+```
+
+- list 支持 status（active/paused）、search（完整 ID 或名称关键词）、created-at-gte/lte；runs list 还支持 trigger-type（manual/schedule）、created-at-gt/lt。时间为 RFC3339。
+- Open 列表为 `data` 和 `next_page`；`--page` 是不透明游标，照抄 next_page，不加一。`--limit` 是每页条数（Deployment 最大 100，Run 最大 1000）；`--page-all` 自动翻页，`--page-limit` 是最大页数。达到页数上限时仍检查 next_page，不能说全量查完。
+- 所有返回值为原生 snake_case。run 的 `error` 非空表示启动失败，CLI 返回非零；保存 Run ID，先 `runs get` 排查。`session_id` 和 `error` 均空表示尚未完成启动，不能算成功或重新 run。
+- `session_id` 非空仅表示 Session 与 initial_events 受理，继续查对应 Session 的 events，才能判断模型/工具任务是否完成。`runs get/list` 是只读状态查询，退出码 0 不抹掉历史记录中的 error。
+- 所有写请求禁自动重试。超时/断连时先用 Run ID 查询；有 Deployment ID 时列该 Deployment 的运行记录核对时间，不自动重发 run。只有配置保存成功，不代表 Cron 已执行。
+- 写命令支持 `--dry-run`，只生成本地请求计划，不查询状态、不执行归档或启动任务；真实执行仍需独立授权。
+
+## Webhook（仅火山）
+
+把当前账号、Region、Project 下的资源变更和运行状态异步投递到用户的 HTTP(S) 接收地址。
+这是项目级订阅，不是某个 Session 的 callback 参数，也不是飞书 Channel；不携带模型 token、工具输出或完整资源快照。
+仅火山产品提供这些命令。接口以服务端实际部署为准；404 不应通过换账号、改 URL 或猜接口绕过。
+
+### 开始前
+
+1. 按主 Skill 的认证流程确认当前账号、Region、Project，使用普通 Platform Profile。控制面走 OpenTOP/STS，不需要为 Webhook 额外申请模型 API Key。
+2. 确认用户拥有或明确授权该接收地址，以及允许把本项目选定事件的资源 ID 发往该地址。不要使用临时第三方收集站接收真实项目事件。
+3. 先 `arkcli agent webhook list --format json` 查重，再确认 URL、订阅类型和密钥文件保存位置。每个项目最多 20 个端点（含已禁用的端点）。
+4. 接收方必须能验签、去重并快速返回 2xx。CLI 不启动接收服务器、不自动修改用户的服务器代码。
+
+### 命令与字段
+
+所有命令都限定在当前 Profile 的 Region / Project；单次切换使用 `--profile <platform-profile>`，输出可用 `--format json`。
+根命令不支持 `--project-name` / `--region`；需要新上下文时按 Profile Skill 创建或选择 Profile，不往 Webhook 请求文件中塞 ProjectName/Region。
+
+| 命令 | 参数/结果 |
+| --- | --- |
+| `agent webhook create` | 必传 `--url`、`--events`、`--secret-file`；可传 `--description`、`--file`；返回 `Result.Id`（`wep-*`） |
+| `agent webhook list` | 可选 `--status ACTIVE\|DISABLED`；`Result` 是数组，不分页 |
+| `agent webhook get <endpoint-id>` | 回读 URL、Events、Status、失败计数和最近投递信息，不返回密钥 |
+| `agent webhook update <endpoint-id>` | 至少传 `--url`、`--events`、`--description` 或对应 `--file` 字段之一；未传字段保留 |
+| `agent webhook enable/disable <endpoint-id>` | 启用/禁用；启用只影响后续事件，不重放历史，不恢复已取消投递 |
+| `agent webhook delete <endpoint-id> --yes` | 删除端点、清除签名密钥、取消待投递任务，需用户授权 |
+| `agent webhook reset-secret <endpoint-id> --secret-file <new-path> --yes` | 立即轮换，旧密钥立即失效；协调接收端同步换钥 |
+| `agent webhook test <endpoint-id> --yes` | 真实发送 `webhook.test` 测试事件；返回 `Result.Id`（`whe-*`）只代表入队 |
+| `agent webhook events list <endpoint-id>` | 可选 `--limit`（每页 1–100）、`--page`（不透明游标）、`--event-id`、`--event-type`；结果为 `Result[]`、`NextPage` |
+| `agent webhook events get <endpoint-id> <event-id>` | 查询事件与该端点对应的 `Result.Delivery`，用于判断是否真的投递成功 |
+
+`--events` 可重复或用逗号分隔；**更新时全量替换订阅列表**，不是追加。
+`--description ''` 清空描述；更新文件中的 `"Description":null` 同样清空，未提供才是保留。
+`Url` / `Events` 不接受 null；URL 和事件枚举有效性由后端校验，CLI 不另设枚举白名单。
+URL 默认受服务端公网安全策略限制；支持 HTTP/HTTPS，推荐 HTTPS；不跟随重定向，私网需服务端账号策略放行。
+
+`--file` 为本地 JSON/YAML（不接受 `-`），只支持 `Url` / `Events` / `Description`；flags 覆盖同名字段。
+EndpointId 用位置参数，Project/Region 由选定的 Profile 提供，不写入文件；这能避免用错项目/端点。
+
+```json
+{
+  "Url": "https://receiver.example.com/ark-events",
+  "Events": ["session.status_idled", "session.error"],
+  "Description": "项目运行状态通知"
+}
+```
+
+### 创建 → 测试 → 验收
+
+以下 URL 是占位符，必须替换成用户授权的真实接收地址。先选择一个新的私密密钥文件路径，父目录须已存在；不要把路径放进项目仓库或共享目录。
+
+```bash
+arkcli agent webhook create --file ./webhook.json \
+  --secret-file /absolute/private/path/webhook-signing-secret --dry-run
+
+arkcli agent webhook create --file ./webhook.json \
+  --secret-file /absolute/private/path/webhook-signing-secret --format json
+
+arkcli agent webhook get <返回的wep-id> --format json
+```
+
+创建/重置返回的 `SigningSecret` 只保存到指定文件（0600、不覆盖），stdout 不打印密钥，仅给出 `SecretFile` 路径。
+不要 `cat`、回显或粘贴密钥到对话；通过用户认可的密钥部署方式交给接收服务，不能在未配置验签时宣布可用。
+
+完成接收端配置并获准实际发送后：
+
+```bash
+arkcli agent webhook test <wep-id> --yes --format json
+arkcli agent webhook events get <wep-id> <test返回的whe-id> --format json
+```
+
+检查 `Result.Delivery.Status`：
+
+- `PENDING` / `RUNNING`：仍在处理，间隔几秒查询；给本地观察设置有限时长（例如 60 秒），到时仍未完成只报告待完成，不重复提交 test。
+- `SUCCEEDED`：接收端返回 2xx；仍需核对接收端业务处理结果，2xx 不保证下游业务成功。
+- `FAILED` / `CANCELED` / `EXPIRED`：没有成功；结合 `AttemptCount`、`LastErrorCode`、`FinishedAt` 和端点信息排查。
+- `Delivery` 缺失或刚提交后短暂查询不到：尚不能判断成功，有限等待后保留 event ID 报告。
+
+test 可在 DISABLED 端点执行，不自动启用、不更新业务投递统计，也不能证明所有业务事件已正常触发。
+Webhook 事件 ID 与 Session 原始 event ID 不同，不把 `whe-*` 交给 `agent session events ...`。
+
+### 更新、分页与异常恢复
+
+改 URL 必须先禁用；确认影响后按下面顺序执行，CLI 不偷偷禁用/启用端点：
+
+```bash
+arkcli agent webhook disable <wep-id> --format json
+arkcli agent webhook update <wep-id> --url https://new-authorized.example.com/ark-events --format json
+arkcli agent webhook get <wep-id> --format json
+arkcli agent webhook test <wep-id> --yes --format json
+# 核对该 test 的 Delivery 成功后，按用户意愿启用
+arkcli agent webhook enable <wep-id> --format json
+```
+
+事件列表沿用全局 `--page-all`、`--page-limit`（最大页数，不是每页大小）、`--page-delay`。
+复用响应中的 `NextPage`，不要自行递增或解析；达到页数限制仍有 NextPage 代表尚未读完。
+
+```bash
+arkcli agent webhook events list <wep-id> --event-type session.error --limit 20 --format json
+arkcli agent webhook events list <wep-id> --event-type session.error --limit 20 --page '<NextPage原值>' --format json
+```
+
+CLI 对 Webhook 写操作只发一次，不做自动重试。超时、断连、解析错误不代表未生效：
+
+- 创建失败：先按已知端点 ID 回读，没拿到 ID 就 list 对照 URL/时间/描述，不能立刻再次 create。
+- 创建/重置前会预留密钥文件；失败也保留它（可能为空）。不要用 `--secret-file` 覆盖旧文件来重试。
+- 已创建但没拿到密钥，或已轮换但本地保存失败：确认实际端点、解决存储问题，获准后 `reset-secret` 到**另一个新文件**，同步接收端配置；不要假称可通过 get 再次读出旧密钥。
+- `test` 的响应丢失：先查 `events list --event-type webhook.test`，不要自动补发。
+- 跨项目、已删除或不存在的端点可能统一返回 404；先核实当前身份/Region/Project/ID，不用全账号遍历绕过资源隔离。
+
+服务端当前约定：单次回调超时 5 秒，最多 3 次尝试；投递窗口 24 小时、查询记录保留 7 天。
+达到连续业务失败阈值（20 次）可自动禁用；安全地址/重定向失败可立即禁用。
+这些是后端投递策略，不是 CLI `test` 的等待/重试参数。先排查 `DisabledReason`、`LastErrorCode`，不要反复 enable。
+
+### 当前可订阅事件
+
+以下来自后端 `release/20261027`；不代表部署环境必然已发布，也不是客户端硬编码校验列表。
+
+| 类别 | 事件 |
+| --- | --- |
+| Session 运行 | `session.status_run_started`、`session.status_idled`、`session.status_terminated`、`session.error` |
+| Thread / 评估 | `session.thread_status_running`、`session.thread_status_idle`、`session.thread_status_terminated`、`span.outcome_evaluation_end` |
+| Session 记录 | `session.updated`、`session.deleted` |
+| Agent | `agent.created`、`agent.updated`、`agent.deleted` |
+| Environment | `environment.created`、`environment.updated`、`environment.deleted` |
+| Memory Store | `memory_store.created`、`memory_store.deleted` |
+| Vault | `vault.created`、`vault.deleted` |
+| Credential | `vault_credential.created`、`vault_credential.deleted`、`vault_credential.refresh_failed` |
+
+`webhook.test` 仅由 test 生成，不可加入订阅；不要凭名字编造 Deployment、Dream、token 流事件。
+通知包含资源定位信息；需要完整资源或事件正文时再按对应 Skill 查询。
+
+### 接收端验签约定
+
+请求头为 `Webhook-Id`、`Webhook-Timestamp`、`Webhook-Signature`。
+密钥去掉 `whsec_` 前缀后做标准 Base64 解码，得到 32 字节 key。
+使用 HMAC-SHA256 对 `id + "." + timestamp + "." + 原始HTTP请求体字节` 签名，结果标准 Base64 编码并加 `v1,` 前缀，与签名头做常量时间比较。
+时间戳为 Unix 秒，校验正负 5 分钟窗口；验签之前不要重新序列化正文。
+验签后按 `Webhook-Id` 去重，容忍重复和乱序，尽快返回 2xx，再异步处理业务。

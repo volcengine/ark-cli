@@ -1,7 +1,7 @@
 ---
 name: arkcli-agent
-version: 1.1.5
-description: "arkcli agent：管理 ARK Managed Agents，包括 Agent / Skill / Env / Session / File / Memory Store / Vault / MCP OAuth。控制面优先走 ForTop/OpenTOP，Session 运行时和 Files 走数据面直联。"
+version: 1.1.6
+description: "arkcli agent：管理 ARK Managed Agents，包括 Agent / Skill / Env / Session / Deployment / File / Memory Store / Vault / MCP OAuth。控制面优先走 ForTop/OpenTOP，InitEvents 创建、Deployment、Session 运行时和 Files 走数据面直联。"
 metadata:
   requires:
     bins: ["arkcli"]
@@ -79,6 +79,9 @@ Environment 还是 Session。用户提供明确 ID 时直接查对应资源，�
 | 扫描或导入 GitHub Skill | `agent skill github scan <repo>` / `agent skill github import <repo> --path ...|--all` | [`references/skills.md`](references/skills.md#from-github-import) |
 | 管理 custom Skill 版本 / 删除 Skill | 先完整列出版本，再按“非 latest → latest → Skill”的依赖顺序删除 | [`references/skills.md`](references/skills.md) |
 | 创建运行环境 / 会话 | `arkcli agent env ...` / `arkcli agent session ...` | [`references/session-files.md`](references/session-files.md) |
+| 浏览器模板 / 环境构建脚本 / 规格（仅火山） | Env create/update `--template-id --build-script --spec`；新 Session 的 Environment override | [`references/session-files.md#云环境模板构建脚本与规格火山`](references/session-files.md#云环境模板构建脚本与规格火山) |
+| 创建会话时立即提交任务（仅火山） | `agent session create --initial-events @events.json`；不是创建后再 send | [`references/session-files.md#创建-session-时提交-initevents火山`](references/session-files.md#创建-session-时提交-initevents火山) |
+| 保存、定时或手动运行任务（仅火山） | `agent deployment create/update/list/get/pause/unpause/archive/run`；`runs list/get` | [`references/interfaces-gaps.md#deployment火山`](references/interfaces-gaps.md#deployment火山) |
 | 自托管环境 / Work Queue 排障与停止任务 | `agent env create --runtime-type self_hosted` / `agent env work list/get/stats/stop` | [`references/self-hosted.md`](references/self-hosted.md) |
 | Environment 初始化脚本 | `arkcli agent env create/update --setup-script @./bootstrap.sh` | [`references/session-files.md`](references/session-files.md#environment-自定义脚本) |
 | Session 一次性覆盖 Agent / Environment | `arkcli agent session create --agent-overrides ... --environment-overrides ...` | [`references/session-files.md`](references/session-files.md#session-overrides) |
@@ -94,6 +97,7 @@ Environment 还是 Session。用户提供明确 ID 时直接查对应资源，�
 | 只上传 / 查询 Files API 文件 | `arkcli agent file upload/list/get/wait/delete` | [`references/session-files.md`](references/session-files.md) |
 | 管理 memory store / memories | `arkcli agent memory-store ...` | [`references/interfaces-gaps.md`](references/interfaces-gaps.md) |
 | 整理会话记忆、创建或观察 Dream 任务（仅火山） | `arkcli agent dream create/list/get/cancel/wait` | [`references/dream.md`](references/dream.md) |
+| 订阅资源变更/运行状态、配置回调与排查投递（仅火山） | `arkcli agent webhook ...` / `agent webhook events list/get`；不是 Channel，也不是 Session token 流 | [Webhook 指引](references/interfaces-gaps.md#webhook仅火山) |
 | 查询可挂载 MCP / 管理 Vault / Credential / MCP OAuth | `arkcli agent vault oauth-provider list` / `arkcli agent vault ...` / `arkcli agent +mcp-login ...` | [`references/mcp-vault.md`](references/mcp-vault.md) |
 | 创建 ENV OAuth 凭证（火山） | 已有 token 用 `agent vault credentials create --auth-type env_oauth`；浏览器授权用 `agent vault env-oauth-flow create`，完成后查凭证确认 | [`references/mcp-vault.md`](references/mcp-vault.md) |
 
@@ -147,7 +151,7 @@ Environment 还是 Session。用户提供明确 ID 时直接查对应资源，�
 
 - Dream 创建不自动重试。超时、连接中断或响应解析失败都可能已创建任务；先用返回 ID 查询，未拿到 ID 时检查 `agent dream list`，不要直接重新创建。`dream wait` 超时或中断只停止本地等待，不取消远端任务。
 
-- 只对网络超时、连接中断、429 或 5xx 做有限重试；参数校验、鉴权失败、未开通、权限不足和明确业务错误直接抛出，不要重试。
+- 只读请求可对网络超时、连接中断、429 或 5xx 做有限重试；参数校验、鉴权失败、未开通、权限不足和明确业务错误直接抛出，不要重试。InitEvents 创建与 Deployment 写请求不自动重试，结果不明时先只读核实，避免重复触发任务。
 - `session create` 超时后结果可能未知。先用 `session list/get` 按返回的标题、Agent、环境和创建时间检查是否已经创建，再决定是否重试；没有幂等键时不要盲目重复创建。
 - `events send` 超时后也可能已经被服务端接收。先用返回的 event cursor、发送时间或最近的 user event 查询 `events list`；确认没有接收记录后才允许重试，避免重复发送用户消息。
 - `events send --stream` 达到 stream 等待上限后自动转为 events list polling，默认再等待 120 秒。两阶段都超时后只读恢复，不重发；再次执行 `events send --poll` 会发送新消息，不是续等。
@@ -165,6 +169,8 @@ Environment 还是 Session。用户提供明确 ID 时直接查对应资源，�
 | `arkcli agent skill search/list/get/create/update/delete/versions/download/set-protection/github` | Market/custom/Ark Skill 查询、GitHub 导入、custom Skill 保护与版本管理；Ark Skill 只读 |
 | `arkcli agent env list/get/create/update/delete` | Environment CRUD；火山支持 `--include-archived` / `--status`，状态筛选规则见 `session-files.md` |
 | `arkcli agent session list/get/create/update/delete` | Session CRUD |
+| `arkcli agent deployment create/update/list/get/pause/unpause/archive/run` | 火山 Deployment；create 保存不运行，run 受理不等于模型完成 |
+| `arkcli agent deployment runs list/get` | 火山运行记录；关联 Session 后继续检查 events |
 | `arkcli agent session upgrade <session-id>` | 升级已有 Session 运行配置，返回受理状态；使用 snake_case 请求并回读验证 |
 | `arkcli agent session resources list/add/get` | 数据面 session resources；get 是 CLI 基于 list 的本地筛选 |
 | `arkcli agent session events list/send/stream` | 数据面 events；stream 默认请求 Event Deltas 并输出 SSE/NDJSON 行；`--no-event-deltas` 回退完整事件；`user.custom_tool_result` 必须带 `custom_tool_use_id`，`user.tool_result` 仅允许 self_hosted，CLI 会前置校验 |
@@ -186,7 +192,7 @@ Environment 还是 Session。用户提供明确 ID 时直接查对应资源，�
 | `arkcli +debug <session-id>` | 聚合 session、events、resources、threads 做诊断 |
 | `arkcli +export <session-id>` | 导出诊断 tar.gz |
 
-复杂字段如 `Tools`、`Skills`、`McpServers`、`Multiagent`、`Metadata`、`Tags` 支持 JSON/YAML 文件、stdin 或结构化 flags。TOP 请求使用 CamelCase，inline 对象兼容常见 lower/snake case alias；`session upgrade` 是例外，使用原生 snake_case，只读取显式文件/flags，不自动读取 stdin。创建成功回显必须展示服务端最终的身份、模型、`System`、Tools、Skills、MCP 和扩展配置，不能只展示摘要；需要核对完整结果时用 `agent agent get <agent-id> --format json` 或 `--format yaml`。
+复杂字段如 `Tools`、`Skills`、`McpServers`、`Multiagent`、`Metadata`、`Tags` 支持 JSON/YAML 文件、stdin 或结构化 flags。TOP 请求使用 CamelCase，inline 对象兼容常见 lower/snake case alias；`session upgrade` 和 `deployment` 使用原生 snake_case，只读取显式文件/flags，不自动读取 stdin。`session create --initial-events` 的事件数组也是原生 snake_case；其余 Session flags 沿用现有格式，CLI 转换到 Open 请求。创建成功回显必须展示服务端最终的身份、模型、`System`、Tools、Skills、MCP 和扩展配置，不能只展示摘要；需要核对完整结果时用 `agent agent get <agent-id> --format json` 或 `--format yaml`。
 
 Memory get 的 `--view` 语义：默认按 `basic` 请求，只返回 metadata 和 `ContentSha256`；`--view full` 保留 Content。若服务端仍在 basic 下返回 Content，CLI 会在输出层剥离 Content，但这只能控制输出，不能挽回已经产生的网络传输；服务端仍需正确实现 View 参数以节省带宽。
 

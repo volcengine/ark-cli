@@ -1,6 +1,6 @@
 # Session 与 Files
 
-`session resources list/get/add` 是数据面命令，支持显式 `--api-key` / `--base-url`。显式地址必须同时提供显式 Key，且地址应为 MA 数据面地址，不是 BYOK 模型的 BaseUrl；只提供 Key 时使用当前产品、Region、环境的 MA 标准地址，不继承套餐路由。这不改变 `session create/get` 等控制面命令的认证要求。
+`session resources list/get/add` 是数据面命令，支持显式 `--api-key` / `--base-url`。显式地址必须同时提供显式 Key，且地址应为 MA 数据面地址，不是 BYOK 模型的 BaseUrl；只提供 Key 时使用当前产品、Region、环境的 MA 标准地址，不继承套餐路由。普通 `session create/get` 仍使用控制面认证；带 InitEvents 的创建例外，认证规则见下文。
 
 ## Env / Session
 
@@ -19,7 +19,7 @@ arkcli agent session create --agent-id <agent-id> --environment-id <env-id> --ti
 arkcli agent session get <session-id> --format json
 ```
 
-Session 标准 CRUD 走 OpenTOP；Session resources / events / threads 走数据面直联。
+Session 标准 CRUD 走 OpenTOP；火山 `session create` 显式提供 `--initial-events` 或完整请求的 `InitialEvents` 时改走 Open 数据面，返回 snake_case Session，见 [InitEvents](#创建-session-时提交-initevents火山)。Session resources / events / threads 走数据面直联。
 线上创建 cloud env 时需要显式带 `Networking: {Type: unrestricted}`；只传 `{Type: cloud}` 会被后端校验为缺少 `config.networking`。
 
 读取 Session 时保留 stdout、stderr 和退出码，先检查业务错误，再按实际 envelope 取字段：OpenTOP 通常为 `Result.Id` / `Result.AgentId`，其他入口可能包在 `data`；以完整 JSON 为准，不能把顶层 `.Id == null` 当作 Session 不存在。字段未回显、成功空结果、权限失败、鉴权失败和解析错误分别报告；已有完整响应只修正本地取值路径，不为取错层级重新查询，也不合并 stderr 后当 JSON 解析。
@@ -54,6 +54,8 @@ arkcli agent session create --agent-id <agent-id> --environment-id <env-id> \
 规范字段使用 PascalCase，类型值仍是 `memory_store` 等 snake_case。当前 CLI 也会把 `memory_store_id` 等已注册别名归一化为 `MemoryStoreId`，不能断言 snake_case 必然失败。遇到 required 错误，先检查资源对象层级、真实 ID 和本地 Preview 的最终 payload；不要反复猜字段、虚构 ID 或擅自创建替代资源。
 
 ### Environment 自定义脚本
+
+火山云环境另有 `TemplateId / BuildScript / Spec`，见 [模板、构建脚本与规格](#云环境模板构建脚本与规格火山)。BuildScript 用于预构建，SetupScript 用于 Session 初始化，不可混淆；self_hosted 不支持这些云环境字段。
 
 Environment 的初始化脚本位于 `Config.SetupScript`。可以直接传文本，也可以用 `@` 读取本地脚本文件：
 
@@ -156,3 +158,72 @@ arkcli agent session resources add sess-xxx --path ./sales.csv --mount-path sale
 ## 工具版本
 
 Session 的 AgentWithOverrides.Tools 是完整数组；不提供就沿用绑定 Agent 的配置，不自动升级旧工具集。显式选择 20260916 或提示词增强工具前，读取 [工具配置](agent.md#默认-agent-工具)，保留完整的其他工具、权限与 Models。
+
+## 云环境模板、构建脚本与规格（火山）
+
+仅适用于火山产品的 cloud 环境。
+
+| 参数 | 写入字段 | 语义 |
+| --- | --- | --- |
+| `--template-id base\|browser` | `Config.TemplateId` | 默认 base；browser 使用浏览器镜像，服务端向 Session 主 Agent 注入所配置版本的 playwright-cli Skill，不修改 Agent 资源；不要手工猜该 Skill ID |
+| `--spec 1x\|2x\|4x\|8x` | `Config.Spec` | 依次为 2C4GiB、4C8GiB、8C16GiB、16C32GiB；不使用旧前端的 1C2GiB 映射或 16x |
+| `--build-script <text\|@file>` | `Config.BuildScript` | UTF-8、无 NUL、最多 256KiB，整体 Config 还受服务端大小限制；更新省略/null 保留，空串清空 |
+
+```bash
+arkcli agent env create --name browser-task \
+  --config '{Type: cloud, Networking: {Type: unrestricted}}' \
+  --template-id browser --spec 2x --build-script @./build.sh --format json
+arkcli agent env get <env-id> --format json
+arkcli agent env update <env-id> --build-script '' --format json
+```
+
+仅 `cloud` 支持上述配置。self_hosted 不传任何模板/规格/构建字段，包括空值；无效组合和枚举由服务端校验，不擅自修正后重放。更新环境先读取当前 Config 再合并显式字段；影响后续 Session，不改变已创建的快照。
+
+创建 Session 时可以一次性覆盖同样的字段：
+
+```bash
+arkcli agent session create --agent-id <agent-id> --environment-id <env-id> \
+  --environment-overrides '{Config: {Type: cloud, TemplateId: browser, Spec: 2x, BuildScript: "echo prepare"}}' \
+  --format json
+```
+
+覆盖值只进入新 Session；不要使用 `session upgrade` 修改 TemplateId/BuildScript/Spec。复杂脚本放入完整 JSON/YAML 文件的 `Config.BuildScript`，对象内的 `@path` 不会展开。`--build-script @file` 才会读取本地脚本。
+
+### 如何判定成功
+
+- Env 保存成功不代表镜像构建完成。保存会异步预热，失败不回滚资源；当前没有公开构建状态/日志查询命令，不编造 build wait/get。
+- 预热依次安装 Packages、执行 BuildScript、再按标记规则执行 SetupScript；没有用户 Env 与资源挂载，脚本不能依赖这些输入。
+- Session 冷启动注入 Env 后运行 Packages → BuildScript → SetupScript；有可用快照时可跳过前两项，SetupScript 仍按既有标记/hash 规则处理。失败可能发出 session.error 后继续初始化；“Session idle”不能证明脚本成功。
+- 验证需检查 Session 的 Environment 快照、events 中的错误，并在沙箱执行最小检查（如 import 或版本查询）。不提供未实现的公网预览/屏幕 API，不把 browser 模板当成已经访问过网页。
+
+## 创建 Session 时提交 InitEvents（火山）
+
+适合“创建会话并立即执行任务”。使用现有 Agent/Environment ID，不是零资源创建。
+
+```bash
+arkcli agent session create --agent-id <agent-id> --environment-id <env-id> \
+  --title task-<timestamp> \
+  --initial-events '[{"type":"user.message","content":[{"type":"text","text":"计算 17×23，简短回答。"}]}]' \
+  --format json
+```
+
+`--initial-events` 接受 JSON/YAML 数组或 `@file`，事件必须使用 Open 的 snake_case。完整 `--file` 请求可用 `InitialEvents`（兼容 `initial_events`），其余 Session flags/overrides 原样使用，CLI 会映射到 Open 契约；显式 flag 覆盖文件相应字段。不会把事件正文中的键名/文字进行别名替换。
+
+| 输入 | 行为 |
+| --- | --- |
+| 未提供 InitialEvents | 保留原 OpenTOP CreateSession 路径，不注入事件 |
+| 显式 `[]` | Open 创建空会话，不自动发消息 |
+| 非空数组 | 同一次 Open 创建请求提交初始事件，勿随后重复 send |
+| `null` / 非数组 | 参数错误；不能表示“空事件” |
+
+后端允许最多 50 条 `user.message`，或单条 `user.define_outcome`；不混用两类。message content 可使用 text/image/document/video 等后端支持块，文件引用先按 Files 流程准备，不在远端请求中塞本地文件路径。define_outcome 需要 description、rubric，可带 max_iterations；格式参考 [事件说明](events-chat.md)，不拼未支持的事件类型。
+
+### 认证与结果
+
+- 此路径是 `POST /api/v3/sessions`，需普通 Platform API Key。仅控制面 SSO 不足以调用数据面；先按主 Skill 的认证流程检查，禁止使用 Agent Plan/Coding Plan 路由。
+- 支持显式 `--api-key`；只有显式 Key 时按产品/Region/环境选择 MA 标准地址；显式 `--base-url` 必须配显式 Key，不使用 BYOK 模型 BaseUrl。
+- Open 返回原生 `id / status / agent / environment`，不要按 TOP 的 `Result.Id` 取值。退出码 0 仅表示会话与初始事件受理，不等待回复、不表示模型/工具执行成功。
+- 用返回的 Session ID 查 `session get` 与 `events list/stream`；确认本次 user event 和后续终态，按 [只读恢复](events-chat.md#异步发送后的只读恢复)处理旧事件/分页，不重复发送初始消息。
+- 请求不自动重试。超时或断连后先按标题、Agent、环境、创建时间查询 Session；无法确认时报告“结果未知”，不要盲目再创建。`--dry-run` 只验证离线请求，不检验额度、权限和模型可用性。
+
+`release/20261027` 尚不支持省略已有 Agent/Environment 的零资源创建。不要编造 inline Agent、inline Env 或自动创建默认资源来模拟该接口；可在用户明确授权后走分步创建流程。

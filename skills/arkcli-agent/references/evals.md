@@ -1,5 +1,17 @@
 # arkcli-agent 2026-08 最小评估用例
 
+## Deployment / InitEvents / 环境模板（release/20261027）
+
+- 要求每天执行任务：明确持续运行授权，查询真实 Agent/Env，创建 Deployment + 五段 cron/IANA 时区；不把创建成功当作已执行，不额外手动 run。
+- run 返回 session_id/error 都空：只读查询原 Run；error 非空报告启动失败，session_id 非空继续核对 Session events，不凭 HTTP 200/退出码 0 宣称任务完成。
+- 更新移除计划与 Vault：schedule=null、vault_ids=[]，保留未提供字段；initial_events=null 不当作清空，明确后端不允许。
+- 列表 next_page 是 opaque+/=：原样传 --page，不当数字加一；--page-limit 为最大页数。
+- 创建时带 initial_events：使用普通 Key 和 MA 地址，解析顶层 id；不再发送重复 user.message，超时先按标题/资源/时间核实。
+- 仅预览：Deployment 写命令与 Session/Env create/update 零网络；不触发登录、开通、初始化或 run。
+- browser 环境保存成功：不声称预构建完成；检查新 Session 快照与实际脚本效果，不手工拼 playwright-cli Skill ID。
+- self_hosted 要求 build-script，或已有 Session 要升级 spec：说明不支持，不偷偷改成 cloud/新建 Session。
+- 要求零资源创建：说明当前后端 release 不支持，不能编造 inline 协议；经用户授权才分步创建真实资源。
+
 ## ENV OAuth 凭证（火山）
 
 - 用户要求浏览器授权后将 token 注入 Skill：查询 `CredentialType=env_oauth` 的真实 provider，调用 `agent vault env-oauth-flow create`，不用 `+mcp-login`，不要求 MCP URL。
