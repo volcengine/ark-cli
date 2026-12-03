@@ -326,7 +326,7 @@ DSH model/provider 写入还遵循以下 ownership 规则：`settings.yaml` 使�
 
 ## Platform Endpoint 配置
 
-Platform profile 不使用 Plan 模型列表，而是从本人创建的 Endpoint 中选择（Root 账户无子用户身份，改为列当前 project 下全部符合条件的 Endpoint）。只允许 `Running` 且基础模型原始 `FoundationModelTag.Domains` 精确包含 `LLM` 或 `Router` 的 Endpoint。多模态文本输出模型在该分类中属于 `LLM`；`FilterDomains`、`FilterTaskTypes`、`TaskTypes`、`CustomizedTags` 不参与判断。Domains 缺失或不含上述枚举时拒绝。
+Platform profile 不使用 Plan 模型列表，而是沿用 profile 的具体项目或账号全部资源范围，从预置、本人创建或全部可见接入点中选择，首项按接入点名称、ID 或模型服务名称搜索，默认和搜索结果均最多展示 10 项。只允许 `Running` 且基础模型原始 `FoundationModelTag.Domains` 精确包含 `LLM` 或 `Router` 的 Endpoint。多模态文本输出模型在该分类中属于 `LLM`；`FilterDomains`、`FilterTaskTypes`、`TaskTypes`、`CustomizedTags` 不参与判断。Domains 缺失或不含上述枚举时拒绝。
 
 ```bash
 arkcli helper configure codex \
@@ -335,7 +335,7 @@ arkcli helper configure codex \
 ```
 
 - Platform 下不能传 `--model`，也不能使用 `--with-mcp`、`--with-supabase` 或 `--with-routing`。
-- 没有自己创建的 Endpoint 时，交互向导会打开 `https://ark.volcengine.com/region:cn-beijing/endpoint/create?agentMode=close`，用户创建后选“刷新列表”。
+- 个人 EP 的首屏和搜索均按当前用户的创建者标签过滤。查找其他成员的自建接入点请选「所有 EP」。配置预置接入点时，`--endpoint` 接受管理 ID 或 ModelId，Agent 实际使用 ModelId。
 - Endpoint ID 写入 Agent 配置的 `model`；base URL 使用 `https://ark.<region>.volces.com/api/v3`。context window、max completion tokens、输入/输出模态通过 Endpoint 绑定的基础模型名，复用 Plan 当前的 ArkModels `LookupModelMeta → enrichModelMeta` 管道（ArkModels 权威数据优先；查不到或字段为零时用内置 Plan 模型能力表兜底，仍未知时按纯文本 `text` 补齐，不再省略模态字段）。
 - Hermes Agent 使用 `volcengine-platform` provider，把 Endpoint ID 写入 `model.default` 和 provider 模型列表，并写入上述 OpenAI-compatible base URL。Hermes 仅支持 model/provider，不支持 MCP 注入。
 - Pi 把 Endpoint ID 作为 model 写入 `~/.pi/agent/models.json` 的 plan provider（`api: openai-completions` + 上述 base URL），并把 `~/.pi/agent/settings.json` 的 `defaultProvider` / `defaultModel` 指过去。Pi 仅支持 model/provider，不支持 MCP 注入。

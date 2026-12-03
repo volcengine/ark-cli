@@ -94,13 +94,7 @@ arkcli auth status
 arkcli +connect
 ```
 
-如只需 CLI，可在本次安装时跳过 Skills 下载和自动安装：
-
-```shell
-ARKCLI_SKIP_SKILLS=1 npm i -g @volcengine/ark-cli@latest
-```
-
-该环境变量统一适用于所有产品的内外网 npm 安装，只有值为 `1` 时生效；默认行为不变。CLI 二进制仍正常下载、校验、安装和初始化，包内已有的 Skills 内容不会被移除。开关不保存配置、不删除已有 Skills，之后仍可手动运行 `arkcli +connect`。`ARKCLI_SKIP_POSTINSTALL=1` 会跳过整个安装钩子，不能用于只跳过 Skills。
+公网 npm 会随主包安装当前平台的二进制和 Skills。只使用 CLI 时，安装完成即可运行。需要同步到 Agent 时运行 `arkcli +connect`。`arkcli +connect --refresh` 先校验本地 Skills，缺失或损坏时从 npm 获取当前版本的平台子包进行修复。
 
 无浏览器环境，例如远程开发机、CI 或 Agent 沙箱：
 

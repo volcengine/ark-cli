@@ -138,9 +138,11 @@ arkcli helper mcp codex --profile <agent-plan-large-or-max-profile> --capability
 
 Desktop 原生写入回归：configure 后验证原生条目、appliedId、deploymentMode 和 ArkCLI receipt；连接或选择漂移不认领；无关偏好不影响；reset 恢复旧选择、保留用户修改、两端隔离且可重复；坏元数据整事务回滚。
 
+- 分别进入后付费三个来源，首项是搜索，候选不超过 10 个；按名称、ID 或模型服务名称搜索首屏以外的接入点。具体项目下跨项目同名项不入选。个人 EP 仅显示本人创建的记录，同项目他人的自建 EP 只在「所有 EP」中命中。预置项写入推理 ModelId。
+
 ### Platform 模型分类回归
 
 - `Domains=["LLM"]` 且 `FilterTaskTypes` 含 `3D创作`：保留；`Domains=["Router"]`：保留。
 - 仅 `FilterDomains` / `TaskTypes` / `CustomizedTags` 含文本或聊天标签：不能准入；这些标签也不能否决 `LLM` / `Router`。
 - Domains 缺失、`Audio`、`ComputerVision`、`Embedding`、小写或带空白的枚举：拒绝；不把 CardView 版本的 `VLM` 当作原始 Domains。
-- 保留原有 Running、归属和内容生成 Endpoint 检查；展示资格不代表已完成模型推理验证。
+- 按 profile 范围检查 Running 状态与内容生成标记；展示资格不代表已完成模型推理验证。

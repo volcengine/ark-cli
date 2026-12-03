@@ -10,6 +10,9 @@
 
 ## 命令
 
+现有 flag、模型详情中的 `supported_params` 和 `gen get/list/delete` 的输出保持兼容。只有需要新字段才用 `--param key=value`；先用 `--dry-run` 看字段校验或透传告警。`model`、`stream` 必须用专用 flag。需要更新文档字段时用 `arkcli gen describe --refresh`，不需要为此试生成。
+
+
 `+gen` **没有 `--no-progress` flag**；不要把 `+chat` 的心跳开关复制过来。需要脚本消费时分开捕获完整 stdout/stderr，不吞错误，也不把日志混成 JSON。用户在调 HTTP/SDK 请求时先读 [CLI 与 HTTP 参数边界](intent-and-validation.md#21-cli-参数与-http--sdk-请求不是同一层)，CLI 成功不能证明其原请求正确。
 
 `--model` 使用本次资源解析确认的调用 ID。套餐别名、版本化 ID 和 Endpoint 不是可任意互换的名称。

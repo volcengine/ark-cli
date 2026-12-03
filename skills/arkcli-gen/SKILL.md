@@ -205,8 +205,8 @@ arkcli models get "$MODEL" --transform supported_params
 ```
 
 - **`$MODEL` 是模型名**：拿到该模型的 `supported_params` 清单（每项含 `name / type / support / min / max / enum / required / default / description`）。
-  - > **MUST：Step 3 只能使用这里 `support=true` 的参数，且取值必须落在 `min/max/enum` 范围内。** 不在清单里的参数（或 `support=false`）传了会被 `+gen` 拒绝。
-  - > **MUST：`description` 必须逐条读，不能当注释跳过。** 实测 74 个参数条目里 `description` 填充率 **100%**，而 `min/max` 只有 9%、`enum` 只有 19% —— 结构化字段看着「有」的多数是空的，唯一填满的那个才是条件约束的载体。出现「仅允许 / 仅支持 / 必须 / 不支持 / 建议 / 否则」时，**它是硬约束，不是提示**。四类典型：
+  - 照常读取 `models get` 的输出，无需另查一遍 `gen describe`。`support=false` 是已有的否定证据；未列出的字段是未知，不要删掉用户要求或断言旧 flag 不能传。
+  - 阅读文档说明中的条件约束，不能仅看 `min/max/enum`。例如：
   - > - **值域** —— `duration` 的 `min=4 max=30` 只给了区间，`description` 才补上「取值为 4-30 **或 -1**」。`-1` 落在区间外却合法，`default=-1` 印证了它：**`default` 是目录自己声明的合法值，与 `min/max` 冲突时以 `default` 为准**（`+gen` 本地校验同样按此放行，无需 `--force`）。
   - > - **条件子集** —— `ratio` 的 `enum` 列了 7 个值，但「视频编辑、视频延长…**仅允许** adaptive」，即某条件下 `enum` 只剩一个合法值。
   - > - **跨参数依赖** —— `omni_reference_task_type` 的 `description` 给出 `auto/reference/edit/extend` 四种取值**各自**的 `ratio`/`duration` 约束；`background=transparent` 依赖参考图的格式与数量。
@@ -219,7 +219,7 @@ arkcli models get "$MODEL" --transform supported_params
     - ❌ `doubao-seedream-5.0-pro-260628` —— **点号 + 日期快照**：DisplayName 不带日期，对不上
 
     **规则**：带日期快照的名字一律用连字符形态（`doubao-seedream-5-0-pro-260628`）；点号形态只用在无日期的族名 / 变体名上。仍报 `not found` 时用 `arkcli models search <族名>` 核对规范 name，不要靠猜点号位置试。
-  - 查到模型但 `supported_params` 为空 / `null` → 该版本未配置参数目录，或上游目录当前不可解析；若 stderr 有 `warn: model supported_params enrichment failed: ...`，保留该告警用于排障。**不要手动猜参数**：`+gen` 会自动用内置 modality 兜底默认（video: `resolution=720p` / `duration=5` / `ratio=adaptive`）填充你没指定的参数；**图片任务不填 `size`** —— 画布由 prompt 描述的宽高比与服务端默认值共同决定，硬填一个 1:1 常量会覆盖 prompt 已说清的比例，需要固定画布时显式传 `--size`。控制面查询失败（区别于「模型本来没配目录」）时 stderr 还会有一条 `warn: ...` 提示本次未做参数校验 —— 走 stderr 而非 JSON，生成失败时同样会出现。直接进 Step 3。
+  - 字段缺失、空或 `null`：当前产品文档没有可核实的该版本参数证据。不代表模型不可调用，不改模型、不删用户原有 flag、不为查能力试生成；历史任务继续使用原 task ID。
 - **`$MODEL` 是 EP（`ep-xxx`）**：不把 EP 本身交给 `models get`。使用 Step 1 的权威绑定：FoundationModel 查 `model_name` + `--version <model_version>`；CustomModel 只可用 `base_model_*` 查 lineage 能力，不能改写真实 `model_id` 或调用 EP。warning/歧义时说明能力未知，不根据名称猜测支持。
   - 能力查询所得模型 ID 仅用于查询；Step 3 仍传原 EP。CLI 当前不对 EP 强填模态兜底参数，也不替代服务端最终校验。
 

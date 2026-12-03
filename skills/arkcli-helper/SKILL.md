@@ -1,7 +1,7 @@
 ---
 name: arkcli-helper
 version: 1.1.5
-description: "arkcli helper：为 Claude Code / Claude Code Desktop / Codex / OpenCode / OpenClaw / Hermes / ZCode 等本机 Agent 配置火山方舟 Plan 或 Platform Endpoint 的 model/provider。真人 TTY 运行 `arkcli helper` 可选择模型和 Harness 能力；`helper mcp` 默认保持整组 Agent Plan MCP 行为，传 `--capability datapro|web-search|agent-memory` 只配单项，传 `--capability cua` 只给目标 Agent 安装云电脑 Skill；连 model/provider 一起配置用 `helper configure`，查安装/配置状态用 `helper list` 或 `helper status`，移除用 `helper reset`。Agent Plan / Team 还支持专业数据集、豆包搜索、Agent 记忆、AI Native 应用开发底座、Agent 进化与 routing.v1 强制检索路由；上下文出现 ARKCLI ROUTING ENFORCEMENT / routing.v1，或用户要求在豆包搜索、DataPro、OpenViking、Supabase 之间强制分流时也使用本 Skill：调用这四类受管 Provider 前先提交 Route Plan，再调用唯一授权 Provider；原生 WebSearch/WebFetch/WebExtract 位于路由管理范围之外。Platform 只允许本人创建、Running、已验证为文本输出的 Endpoint，不配置 MCP、Supabase 或强制路由。豆包搜索配置成功后默认关闭目标客户端原生 WebSearch；传 `--keep-native-websearch` 可保留，并可用 `helper reset` 完整恢复 ArkCLI 配置。"
+description: "arkcli helper：为 Claude Code / Claude Code Desktop / Codex / OpenCode / OpenClaw / Hermes / ZCode 等本机 Agent 配置火山方舟 Plan 或 Platform Endpoint 的 model/provider。真人 TTY 运行 `arkcli helper` 可选择模型和 Harness 能力；`helper mcp` 默认保持整组 Agent Plan MCP 行为，传 `--capability datapro|web-search|agent-memory` 只配单项，传 `--capability cua` 只给目标 Agent 安装云电脑 Skill；连 model/provider 一起配置用 `helper configure`，查安装/配置状态用 `helper list` 或 `helper status`，移除用 `helper reset`。Agent Plan / Team 还支持专业数据集、豆包搜索、Agent 记忆、AI Native 应用开发底座、Agent 进化与 routing.v1 强制检索路由；上下文出现 ARKCLI ROUTING ENFORCEMENT / routing.v1，或用户要求在豆包搜索、DataPro、OpenViking、Supabase 之间强制分流时也使用本 Skill：调用这四类受管 Provider 前先提交 Route Plan，再调用唯一授权 Provider；原生 WebSearch/WebFetch/WebExtract 位于路由管理范围之外。Platform 只允许所选 profile 范围内可见、Running、已验证为文本输出的 Endpoint，不配置 MCP、Supabase 或强制路由。豆包搜索配置成功后默认关闭目标客户端原生 WebSearch；传 `--keep-native-websearch` 可保留，并可用 `helper reset` 完整恢复 ArkCLI 配置。"
 metadata:
   requires:
     bins: ["arkcli"]
@@ -115,12 +115,13 @@ arkcli helper configure <claude-code|codex|opencode|openclaw> \
 
 Platform profile 只负责配置 Agent 的 model/provider：`model` 写为用户选择的 Endpoint ID，base URL 使用 Platform 的 `/api/v3`，协议继续由各 harness 保持现有行为（Chat 或 Responses）。
 
-- 只展示**当前 SSO 子用户创建**、`Running`、基础模型原始 `FoundationModelTag.Domains` 精确包含 `LLM` 或 `Router` 的 Endpoint；多模态文本输出模型在该分类中属于 `LLM`。Root 账户无子用户身份，不按创建者过滤，展示当前 project 下全部符合条件的 Endpoint。
+- 只展示所选 profile 范围内可见、`Running`、基础模型原始 `FoundationModelTag.Domains` 精确包含 `LLM` 或 `Router` 的 Endpoint；多模态文本输出模型在该分类中属于 `LLM`。
 - `FilterDomains`、`FilterTaskTypes`、`TaskTypes`、`CustomizedTags` 不参与模型资格判断（例如 `3D创作` 不会排除 `LLM`）。Domains 缺失或不含上述枚举、内容生成 Endpoint 不展示，也不能通过 `--model` 绕过。
 - Agent 配置中的 `model` 仍写 Endpoint ID；context window、max completion tokens、输入/输出模态按 Endpoint 绑定的基础模型名，复用 Agent Plan / Coding Plan 现有的 ArkModels 元数据富化规则（ArkModels 权威数据优先；查不到或字段为零时用内置 Plan 模型能力表兜底，仍未知时按纯文本 `text` 补齐，不再省略模态字段）。元数据查询失败同样 best-effort，不阻断已通过资格校验的 Endpoint。
 - Hermes Agent 支持把 Platform Endpoint 写成 `volcengine-platform` model/provider；仍不支持 MCP 注入。
 - 该接入只为 Platform 增加元数据调用方，不修改 Plan 模型清单、默认模型、元数据查询、MCP 或 Supabase 行为。
-- 没有自己创建的 Endpoint 时，向导打开 `https://ark.volcengine.com/region:cn-beijing/endpoint/create?agentMode=close`；创建完成后选择“刷新列表”。已有但未运行的 Endpoint 需先启动再刷新。
+- Volc 后付费向导先选客户端。配置 Codex 时，首屏及每次搜索使用所选 profile 的 Key 发起少量按量计费的 Responses 请求。明确拒绝 Responses 或明确不支持微调 EP 的候选会隐藏；限流、超时等结果保留。
+- 后付费可选预置推理接入点、个人 EP（所选 profile 范围内由当前用户创建的接入点）或所有 EP。三个入口的搜索均在首项，首屏和搜索结果各最多列出 10 项。输入接入点名称、ID 或模型服务名称发起新查询，查找更多请细化关键词。预置接入点写入推理用 ModelId，自建接入点写入 Endpoint ID。三个入口直接沿用所选 profile 的项目范围；选择「账号全部资源」时查询账号范围。
 - Platform **不支持** MCP、OpenViking、Supabase 或强制路由；`--with-mcp`、`--with-supabase`、`--with-routing` 会报错。
 
 非交互调用：
