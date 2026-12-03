@@ -1,7 +1,7 @@
 ---
 name: arkcli-infer-endpoint
-version: 1.4.0
-description: "arkcli 推理接入点管理与显式 raw CRUD 创建能力。**正向触发：用户明确要求脚本化 / CI / 无护栏 / 原始 raw CRUD 创建 Endpoint 时，必须使用本 skill 的 `arkcli infer endpoint create` 路径，不能切到 `arkcli-deploy`**；模型缺失或只有品牌/家族名时仍留在本 skill，先执行实时有界候选与 0/1/N 澄清，模型未唯一确定前禁止 preview 或创建。本 skill 也负责对**已有** Endpoint 做获取、列表、启动、停止、删除、更新，以及在 NotFound 后用当前完整列表 + 历史 usage 判断 ID 是否不完整或仅有历史记录。普通的『创建/新建/部署一个 endpoint』仍走带产品护栏的 arkcli-deploy（`+deploy`），只有用户明确选择上述原始路径才例外。优先使用产品命令 `arkcli infer endpoint ...`，而不是 Raw API。TTS/ASR/语音模型连 raw create 也不要引导，只能转 models search 说明 arkcli 不支持 Endpoint 创建。"
+version: 1.5.0
+description: "arkcli 推理接入点管理与显式 raw CRUD 创建能力。**正向触发：用户明确要求脚本化 / CI / 无护栏 / 原始 raw CRUD 创建 Endpoint 时，必须使用本 skill 的 `arkcli infer endpoint create` 路径，不能切到 `arkcli-deploy`**；模型缺失或只有品牌/家族名时仍留在本 skill，先执行实时有界候选与 0/1/N 澄清，模型未唯一确定前禁止 preview 或创建。本 skill 也负责对**已有** Endpoint 做获取、列表、启动、停止、删除、更新（文本 RPM/TPM、Fast/Flex TPM、图片 IPM、视频通用/4K 并发与创建 RPM、音频并发/RPM、移除 EP override），以及在 NotFound 后用当前完整列表 + 历史 usage 判断 ID 是否不完整或仅有历史记录。普通的『创建/新建/部署一个 endpoint』仍走带产品护栏的 arkcli-deploy（`+deploy`），只有用户明确选择上述原始路径才例外。优先使用产品命令 `arkcli infer endpoint ...`，而不是 Raw API。TTS/ASR/语音模型连 raw create 也不要引导，只能转 models search 说明 arkcli 不支持 Endpoint 创建。"
 metadata:
   requires:
     bins: ["arkcli"]
@@ -116,6 +116,16 @@ arkcli infer endpoint list --mine --page-all --page-size 100 --format json
 - **多个候选**：优先使用当前宿主提供的结构化选择能力，把本轮实时返回的精简候选直接列成选项；通用 Skill 不写死宿主工具名，如果宿主会自动补自由输入项，不要再添加“其他 / 手动指定”重复兜底。宿主没有结构化选择能力时，才退化为精简列表并要求用户明确回复一个完整 ID。
 
 选定唯一模型后，仍保持在 `arkcli-infer-endpoint` 的 raw CRUD 路径：先生成 `arkcli infer endpoint create ... --dry-run` 的本地 `preview.v1`；用户只要求预览时到此停止，要求真实创建时继续遵守共享写操作守卫。模型未唯一确定前，禁止执行 `--dry-run`、真实 `infer endpoint create`、`+deploy` 或 Raw API 创建。
+
+## 已有 Endpoint 的限流编辑
+
+用户要求修改或移除**已有** Endpoint 的文本 RPM/TPM、Fast/Flex TPM、图片 IPM、视频任务并发/创建 RPM（含 4K）、音频并发/RPM 时，留在本 skill，先读 [update reference](references/arkcli-infer-endpoint-update.md)。这些是管理操作，不是新建 Endpoint 或发送推理请求；已有音频 Endpoint 的限流编辑不改变语音模型 create/deploy 的既有不支持边界。
+
+- 按真实模型绑定和权威模型类型/能力选择字段组，不从模型名、品牌或 Endpoint 名猜模态；不同类型字段不混传。
+- 全部限流输入为整数且 `>= -1`。`0` 是显式零值；`-1` 只移除该 Endpoint 对应维度的 override，不解除模型全局 quota、模型准入或权限。没有专用 disable switch。
+- 旧 `--rpm` / `--tpm` 仍必须成对；视频两个旧 `--cg-*` 仍可单独传。只改 tier TPM 时由 CLI 读取当前 Endpoint，保留未指定的 RPM/TPM 及 tier siblings，不能自行填 `0` 或 `-1`。
+- 只预览时直接用 update 叶子的 `--dry-run`，不先联网查询；读 `preview.v1` 的 partial workflow 与 `unresolved`，不能把它说成服务端验证。真实限流更新新增只读模型元数据/quota preflight，失败或未知不得绕过。
+- 展示目标、最终值、保留/移除的维度及未知项，取得本轮明确用户确认后才去掉 `--dry-run` 执行。Preview 成功不授权写入，不自动补 `--yes`。
 
 ## 命令一览
 

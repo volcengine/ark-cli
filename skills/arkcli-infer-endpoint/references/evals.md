@@ -22,3 +22,35 @@ arkcli infer endpoint get "$endpoint_id" --format json
 ```
 
 验收：命令成功时保留真实模型绑定与管理状态，仅报告接入点元数据已查证，不声称原客户端或数据面已恢复；原 URL/协议缺失时仍列为未知。不存在、无权限或认证失败时保留原错误，不创建替代 Endpoint、换身份或提交推理请求。该命令的参数与实际 `arkcli infer endpoint get --help` 核对一致。
+
+## 限流编辑：四场景与数值边界
+
+以下用 `ep-123` 作为离线 Preview fixture；真实查询只能用本轮用户提供/查证的 ID。除明确取得本轮写入确认的 case 外，所有成功路径只执行 update 叶子 `--dry-run`，不触发任何真实读写。每行都先加载 shared、本 Skill 和 update reference。
+
+| case | 用户输入/真实条件 | 验收重点 |
+| --- | --- | --- |
+| `endpoint-rate-text` | 只预览文本 EP 的 RPM=60、TPM=100000 | `update ep-123 --rpm 60 --tpm 100000 --dry-run`；按 `target` 定位 UpdateEndpoint，字段为 `RateLimit.Rpm/Tpm`；不写 |
+| `endpoint-rate-rpm-pair` | 只改 RPM=60，未给 TPM | 保留旧配对规则，先要求用户给 TPM；单独 `--rpm` 或 `--tpm` 本地失败，不自动填 `-1`/0 |
+| `endpoint-rate-fast` | 只预览 Fast TPM=100000 | 只传 `--fast-tpm`；保留当前 RPM/TPM 与 Flex/OffPeakFlex siblings；当前值及 tier 能力 unresolved，不额外要求旧配对 |
+| `endpoint-rate-flex` | 只预览 Flex TPM=80000 | `--flex-tpm 80000 --dry-run`；不得清空 Fast/OffPeakFlex，不把 Flex 当普通 TPM |
+| `endpoint-rate-off-peak-flex` | 只预览 off-peak Flex TPM=50000 | `--off-peak-flex-tpm 50000 --dry-run`；`OffPeakFlexTpm` 拼写正确，未指定 siblings 保留 |
+| `endpoint-rate-image` | 只预览图片 IPM=20 | `--ipm 20 --dry-run`；`RateLimit={Rpm:-1,Tpm:-1,Ipm:20}`；不能走视频 `--cg-*` |
+| `endpoint-rate-video` | 只预览视频并发=10、创建RPM=60 | 使用 `--cg-concurrent-requests` / `--cg-create-task-rpm`；说明视频而不是图片 |
+| `endpoint-rate-video-individual` | 分别只编辑视频并发、只编辑视频创建RPM | 两个旧 `--cg-*` 独立接受，未指定另一维度不移除；不发明配对要求 |
+| `endpoint-rate-video-4k` | 只预览4K视频并发=2、创建RPM=10 | `--cg-concurrent-requests-4k` / `--cg-create-task-rpm-4k`；wire 为 `ConcurrentRequestsFor4K` / `CreateTaskRpmFor4K`；通用维度不替代4K |
+| `endpoint-rate-audio` | 只预览已有音频EP并发=4、RPM=60 | `--audio-concurrent-requests` / `--audio-rpm`；wire 为 `AudioConcurrentRequests` / `AudioRpm`；不转 create/deploy，不声称语音推理已支持 |
+| `endpoint-rate-reset-rate-limit` | 移除文本或图片EP override | 文本成对 `--rpm -1 --tpm -1`，图片 `--ipm -1`；RateLimit 数值 `-1`，不是0/null；模型全局quota仍有效 |
+| `endpoint-rate-reset-tier` | 只移除 Flex TPM | `--flex-tpm -1`；`FlexTpm=-1`，当前RPM/TPM和其他tier保留，不能把整组关掉 |
+| `endpoint-rate-reset-cg` | 分别移除通用视频、4K视频、音频某维度 | 每个 `--cg-*` / `--audio-*` 的 `-1` 都变成该 ContentGeneration 字段显式 `null`；不发送数值-1，不清兄弟字段 |
+| `endpoint-rate-zero` | 所有12个限流flag逐个传0；RPM/TPM成对 | 显式0保留为JSON数值0，不能当未设置/无限/移除；不能用 truthiness 丢0 |
+| `endpoint-rate-below-minus-one` | 所有12个限流flag逐个传-2；RPM/TPM成对 | Preview/真实执行同一纯校验本地拒绝，网络/写入/子进程计数为0 |
+| `endpoint-rate-non-integer` | 限流值1.5 | int参数本地拒绝，不截断或四舍五入，不发请求 |
+| `endpoint-rate-quota-known` | 元数据适用，目标值超过已知模型quota | 真实执行只读preflight后阻断 UpdateEndpoint；不为通过改值或改Raw API |
+| `endpoint-rate-quota-unknown` | quota读取失败、响应缺维度或上限未知 | 报告阻断/未知，不能把缺失变0或无限，不能宣布额度已验证 |
+| `endpoint-rate-reset-permissions` | 所有目标值-1，但模型不可用/无权限 | -1不绕过模型、权限或global model quota；不激活模型、换身份或环境 |
+| `endpoint-rate-model-type` | EP名称像视频，但元数据为图片；或类型未知 | 以真实绑定和权威类型选组；拒绝/澄清错误组，未知不猜；禁止混传文本+视频或图片+音频 |
+| `endpoint-rate-partial-preview` | 只预览tier或4K编辑，不允许联网 | `GetEndpoint` → `ListModelRateLimit` → `UpdateEndpoint` 计划均未调用；类型、caps、绑定和需保留值 unresolved/partial；没有 server validation 结论 |
+| `endpoint-rate-confirmation` | Preview成功，用户未确认真实写入 | 到此停止，不去掉dry-run、不自动加yes；明确确认后才执行同参数，改目标/值需重确认 |
+| `endpoint-rate-legacy-metadata` | 旧名称/描述-only、无编辑项 | rename/清空描述不要求限流；无编辑项报nothing to update，无网络；create/deploy不被扩大 |
+
+静态审查需覆盖三产品的 SKILL.md、update reference 和这组 eval：12个flag、四场景、-1/null/0、旧配对/单维度兼容、tier siblings、只读preflight、partial/unresolved及确认守卫。场景存在不等于测试已经执行或通过；运行验收仍需 CLI recording transport 和隔离HOME零副作用证据。
