@@ -8,36 +8,6 @@
 
 ## 命令
 
-### 常见参数误写
-
-| 意图 | 正确参数 | 不存在或不适用的写法 |
-| --- | --- | --- |
-| 调用 Endpoint | `--model ep-...` | `--endpoint` |
-| 关闭思考 | `--thinking disabled` | `--thinking type=disabled` |
-| 系统指令 | `--instructions "..."` | `--system` |
-| 输出 token 上限 | `--max-output-tokens N` | `--max-tokens` |
-| 推理投入 | `--reasoning-effort minimal\|low\|medium\|high` | `--reasoning N`、`--effort` |
-| 控制工具调用 | 按 help 使用 `--tools` / `--tool-choice` / `--max-tool-calls` | 当前 `+chat` 不提供 `--parallel-tool-calls` |
-
-遇到 unknown flag/subcommand，先核对当前叶子命令 help，不换拼写反复调用。
-CLI 未提供并行工具调用开关，不等于能保证工具串行；不要把“默认并发”推广为所有模型/API 的承诺。用户明确要求控制 `parallel_tool_calls` 时，先核对目标 Responses API/SDK 是否支持，再说明当前 CLI 的暴露边界，不能发明 flag 或把 `--max-tool-calls` 当串行开关。
-不要把 Chat/文本 Endpoint 用于图片或视频生成；生成任务交给 gen。
-
-### 长文与性能交付
-
-- 长文先按用户预算和目标模型支持值设置输出上限；不要盲目拉满或靠多次重发拼结果。
-- `status=incomplete` 且原因表示长度上限时，说明是截断，保留部分正文和真实 ID，
-  不能当作完整成功交付。用户要求继续时，才使用已存储的响应 ID 有状态接续；
-  保持同一身份/Key、模型和调用上下文，对齐上一段结尾，避免重复或漏段。
-- 拼接正文只取 `.content`，不混入 `reasoning_content`；未存储、过期或取不到上轮
-  响应时说明不能保证接续，不把无状态重发“继续”伪装成成功续写。
-- 用户要求性能实测时固定模型版本、prompt、输出上限等条件，一次只改变一个待比较变量。
-  首字延迟需在 `--stream --include-events` 中记录首个正式正文 delta 的到达时刻，
-  不能拿首个推理事件、head/tail 截断或总耗时冒充 TTFT。兼容点号/下划线事件名，
-  见 [stream-events.md](stream-events.md)。轻量样本只标为同环境粗测参考，不是生产 SLA。
-- stdout 与 stderr 分开保留；不得把 `2>&1` 混合输出再当 JSON 解析。
-  抓取环境会合流时可用 `--no-progress` 关闭心跳，但仍需保留错误。
-
 `--model` 使用本次 Profile/临时上下文兼容的调用 ID；模型族名、合法套餐别名、版本化 ID 与 EP 不可任意互换。
 用户要用默认模型时，可以省略 `--model` 让 CLI 使用 text default；已确认合法的套餐别名
 （如 `ark-code-latest`）保持原样，不因为 `models get` 返回了规范 Name/Version 就替换。
@@ -93,7 +63,6 @@ arkcli +chat --model ep-... --api-key '<temporary-key>' --dry-run "hello"
 ```
 
 ## 临时执行上下文与 dry-run
-
 
 用户给出 Profile / API Key / Base URL / Endpoint 的任意组合时，先读
 [`../../arkcli-shared/references/execution-context.md`](../../arkcli-shared/references/execution-context.md)。
@@ -159,7 +128,7 @@ arkcli +chat --model ep-... --api-key '<temporary-key>' --dry-run "hello"
 
 ## 返回值
 
-> **重要：`+chat` 输出已被 arkcli 扁平化为标量字段，不是 Responses API 原生 `output[].content[].text` 嵌套结构。** 助手文本直接以 `content` 字符串呈现（service 层把所有 `output_text` 片段拼接成单段）；推理文本同理走 `reasoning_content`。全局 `--format` 可改变序列化格式，但不会切回 Responses API 原生嵌套 shape；要用 `jq` 解析时选择 `--format json`，并直接读取 `.content`。
+> **重要：`+chat` 输出已被 arkcli 扁平化为标量字段，不是 Responses API 原生 `output[].content[].text` 嵌套结构。** 助手文本直接以 `content` 字符串呈现（service 层把所有 `output_text` 片段拼接成单段）；推理文本同理走 `reasoning_content`。`--format` 全局只接受 `json`，**不**会切回原生嵌套 shape——按 `output[].content[].text` 写 `jq` 一定取不到。
 
 **默认输出**（扁平 schema）：
 
@@ -241,20 +210,6 @@ arkcli api arkruntime.create_responses --params '{
 | `Error code: 400 - ... invalid scheme` | 传的 URL 后端不认（例如 `file://` 未被 SDK 上传成功） | 检查文件大小/权限；加 `--debug` 看 SDK 上传链路 |
 | `Error code: 400 - ... model not found` | `--model` 名字或 endpoint ID 错误 | 用 `arkcli models search` / `arkcli infer endpoint list` 核对 |
 | `Error code: 404 - InvalidEndpointOrModel.NotFound` | 不存在、不可见或与当前数据面不兼容；不能仅凭 404 认定缺版本 | 在同一 Profile/凭证下用 resources 和 models 核对，不自动追加版本、切计费路径或重开对话 |
-
-## 客户端拒绝与服务端错误的证据分层
-
-先读取用户原客户端的日志、实际参数、时间、HTTP 状态/错误码及 request ID，区分：
-客户端在发送前校验拒绝、请求已发送但传输失败、服务端明确响应。证据不足时保留未知；
-没有 usage 或 request ID 不能单独证明请求未发送，新探测的结果不能替代原请求。
-
-用户给 Endpoint 时，在同一 Profile/身份下用 `resources resolve <ep>` 保留真实绑定，
-按绑定模型的精确版本核对 text/Responses 的 API 支持及图片等输入能力；Custom Model
-的 `base_model_*` 只用于能力来源，实际调用仍保持原 `ep-*` 或 `cm-*` 身份。
-`resources list --modality image` 是**图片生成资源 lane**，不是 text/Responses 接收图片的
-能力清单；text lane 的 EP 也可能支持图片输入。不能根据 image default、资源数量、
-EP 名称或列表为空断言图片输入支持/不支持，元数据缺失也不能当作 `supported=false`。
-复用本次已获取的只读结果，不为诊断修改 Profile/default、换 Key 或增加未授权付费推理。
 
 ## `arkcli api` 直接调用（raw）
 

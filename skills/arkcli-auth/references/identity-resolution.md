@@ -56,7 +56,7 @@ agent 必须把过滤限定到当前登录身份名下的资源，**不能**把"
 ## 认证态边角
 
 - `whoami` 显示 `auth_method=aksk`，或 `sso_expired=true` 且缺 `user_id`
-  → "我的 xxx" 无法满足，保持当前编译产品引导用户重新登录（火山：`arkcli auth login`，auto 优先 broker），**不要用 AK/SK 模式重试**。
+  → "我的 xxx" 无法满足，按当前 profile tenant 引导用户重新 SSO 登录（火山：`arkcli auth login volc-sso`），**不要用 AK/SK 模式重试**。
   使用 `--mine` 的命令在这种态会直接报 `--mine requires an SSO sub-user login`。
 - `whoami` 显示 `is_root=true`（账号主身份）
   → root 身份在部分 API 响应里 `UserId` 可能是 `0`；具体 root 处理（直接拒绝 / 走

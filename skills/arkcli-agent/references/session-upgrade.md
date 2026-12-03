@@ -32,7 +32,7 @@ arkcli agent session upgrade <session-id> \
 | `--agent-version <int>` | 覆盖 `agent.version`；不传或 0 保留当前快照，不会选择最新版本 |
 | `--model <id或object>` | ID 只覆盖 `agent.model.id`；对象或 `@file` 替换请求中的 model 对象 |
 | `--speed/--thinking/--reasoning-effort/--service-tier` | 覆盖 `agent.model` 同名 snake_case 字段；显式空字符串会保留在请求中 |
-| `--vault-ids <array>` | JSON/YAML 数组或 `@file`；目标用户 Vault 绑定全集，非增量；`[]` 清空用户绑定 |
+| `--vault-ids <array>` | JSON/YAML 数组或 `@file`；刷新既有绑定，不是新增/解绑 Vault |
 | `--initial-events <array>` | JSON/YAML 数组或 `@file`；可省略或为 `[]`；非空时后端仅接受一条固定的 `/compact` 事件 |
 | `--compact[=false]` | true 构造固定 `/compact` initial event；false 显式设置 `initial_events: []`；与 `--initial-events` 互斥 |
 
@@ -42,15 +42,13 @@ arkcli agent session upgrade <session-id> \
 
 ## 配置语义
 
-- `--agent '{base_agent_runtime: {...}}'` 支持原生配置对象；也接受该字段的 TOP 别名 `BaseAgentRuntime`，仅映射最外层字段名，内部键、数值精度、null 与空对象保留。只能修改后端运行时允许升级的路径；不能切换 base_agent 引擎。Fork 的 model-only 覆盖限制不因此放宽。
-
 - 后端要求 `agent/environment/vault_ids` 至少提供一个；`initial_events` 本身不是升级目标。upgrade 当前不支持 `title/tags/resources/checkpoint_id/environment_id` 等顶层字段。
 - 不传 version 时，以当前 Session Agent 快照为基线，未传子字段保留。指定正版本时，以该已发布版本配置为新基线，再应用本次显式覆写；旧 Session overrides 不保证自动保留。用户要“最新版”时先查询真实版本号，不发送字符串 `latest`，也不省略版本来表示最新版。
 - `tools/mcp_servers/skills` 非空数组整组替换，`[]` 清空，未提供或 `null` 保留基线；没有默认工具或 Skill 自动注入。
-- `agent.model` 支持 `id/provider/protocol/base_url/headers/token_limits/input_modalities` 和四个运行参数；创建 override 同样支持这些字段。upgrade 使用 snake_case，不改写 Headers 的 key/value。详见 [BYOK](byok.md)；不为省略字段补默认值。
+- `agent.model` 支持 `id/speed/thinking/reasoning_effort/service_tier/provider/protocol/base_url/headers`。**这是升级接口的契约，与创建 override 的五字段过滤不同**，CLI 不过滤用户显式传入的模型接入字段。模型 ID 改变后，模型解析及最终 protocol/defaults 由服务端决定。选择参数必须以目标模型 metadata 为准，不沿用旧模型能力假设；不要默认注入 provider、URL、headers 或 speed。
 - cloud `config.networking` 整块替换；`config.env` 按 key 合并，本次同 key 覆盖旧值；`config.packages` 按包名合并，本次同名包替换旧 spec。空 env/packages 不会清空历史项。`setup_script` 显式值替换，空字符串可传。只给 environment id 不代表从 Environment 资源拉取最新配置；应明确提供期望 config。
 - self_hosted Session 可以升级 Agent；不支持 cloud/self_hosted 类型互切，不应发送自托管 Sandbox 的 networking/packages/env/setup_script。用户 TOS 配置不可通过升级修改。
-- `vault_ids` 非空数组替换用户 Vault 绑定全集，可新增、移除或更换；保留某项时必须把它包含在目标数组中。省略或完整请求中的 `null` 保留原绑定，`[]` 清空用户绑定；服务端内部授权 Vault 保留。相同集合可用于刷新凭证。后端校验 Vault 是否存在及账号/项目权限，不自动创建 Vault，不发送凭证密文。执行前展示绑定差异并取得确认，执行后回读核对；旧服务端若拒绝更换，报告兼容性问题，不自动改成其他操作。
+- `vault_ids` 必须与当前绑定集合一致（忽略顺序/重复）；`[]` 仅适用于原本没有绑定的 Session。不发送凭证密文；不要把刷新误称为更换绑定。
 
 ## 执行与结果核对
 
@@ -61,6 +59,3 @@ arkcli agent session upgrade <session-id> \
 5. 升级期间不要发消息、删除、打断或重复升级。若本次显式启用 compact，不要再独立发送第二次 compact。需要验证推理时，在配置回读确认后，取得用户测试授权再发最小消息。
 
 API Key 和项目来自当前产品/profile，显式 `--base-url` 需要配对显式 API Key。Preview 会对标准 Authorization/API Key 字段脱敏，但不要把任意环境变量或自定义 header 的值当成已全面脱敏；不要在对话、命令日志或报告中展示真实密钥。
-## 工具版本兼容
-
-Session upgrade 不自动把旧工具集升级为 20260916。用户明确要求时才在完整 `agent.tools` 中修改目标条目的 type/name，保留其余配置；参见 [工具版本说明](agent.md#默认-agent-工具)。

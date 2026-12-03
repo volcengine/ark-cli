@@ -8,8 +8,7 @@ arkcli auth status
 
 输出通常包含：
 
-- `login_source=arkcli-broker` 是当前 profile 的 broker 登录来源；本地状态过期时也保留该标记，但**不能表示凭据仍有效**。可用的 broker 态显示 `auth_method=broker`、`last_login_method=arkcli_broker`；原生火山 SSO 仍显示 `auth_method=sso`。`login_command` 默认推荐 broker-first 的 `arkcli auth login`；原生 `volc-sso` 不是默认恢复方式。
-- `volc_sso` 或 `aksk`（取决于当前 profile 的 tenant 和登录方式）；broker 为兼容旧字段可能仍有 `volc_sso.token=brok****` 占位标记，**不是**真实 JWT，不能凭该字段判断登录来源
+- `volc_sso` 或 `aksk`（取决于当前 profile 的 tenant 和登录方式）
 - 顶层 `identity_type`：当前账号主体类型，固定为 `individual`（个人）或 `enterprise`（企业）。它是账号级事实，与 SSO / AKSK / `init-volc` 等登录方式无关
 - `volc_sso.identity`：当前火山账号身份事实（`name` / `account_id` / `trn` / `is_root`），并附带账号实名认证状态：
   - `verified`：是否完成实名认证（`true` / `false`）
