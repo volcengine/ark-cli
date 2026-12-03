@@ -4,6 +4,8 @@
 
 列出 Agent Plan / Coding Plan **企业版** 席位，支持 7 种过滤维度 + 分页。读操作。
 
+> **存量/白名单：** Coding Plan 企业版仅存量/白名单客户可查询和管理；Volc 已停止 CLI 购买和续费。
+
 ## 命令
 
 ```bash

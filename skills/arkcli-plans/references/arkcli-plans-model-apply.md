@@ -13,6 +13,7 @@ arkcli plans model-apply --plan agent-plan
 # 非交互 / agent：必须显式 --model（model id / output name / auto 均可）
 arkcli plans model-apply --plan agent-plan --model auto
 arkcli plans model-apply --plan coding-plan --model doubao-seed-code
+# 存量 Coding Plan 团队版（仅白名单）
 arkcli plans model-apply --plan coding-plan-team --model doubao-seed-code-251028
 ```
 
@@ -22,6 +23,8 @@ arkcli plans model-apply --plan coding-plan-team --model doubao-seed-code-251028
 |------|------|------|------|
 | `--plan` | 否 | string | `agent-plan` / `coding-plan` / `agent-plan-team` / `coding-plan-team`，默认 `agent-plan-team` |
 | `--model` | 非交互必填 | string | 路由目标：模型 `model_id`、`output_name` 或 `auto`；交互终端可省略进入选择器 |
+
+`coding-plan-team` 仅用于存量/白名单客户的模型路由管理；Volc 已停止 CLI 购买和续费。
 
 ## 返回值
 

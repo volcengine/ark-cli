@@ -27,6 +27,7 @@ arkcli usage plan --render
 arkcli usage plan --product agent-plan
 arkcli usage plan --product coding-plan
 arkcli usage plan --product agent-plan-team
+arkcli usage plan --plan agent-plan-team --type agent-plan-team-shared-pool
 arkcli usage plan --product coding-plan-team
 
 # 强制查所有 4 个桶 (personal + team), 不管订阅与否 (诊断 / Excel 视角)
@@ -34,34 +35,43 @@ arkcli usage plan --all
 
 # Team 版查指定席位 (绕过 GetSeatInfo 的自动 caller seat 解析)
 arkcli usage plan --product agent-plan-team --seat seat-001
+
+# PRD 兼容写法 (--plan / --seat-ids 分别是 --product / --seat 的互斥别名)
+arkcli usage plan --plan agent-plan-team --type agent-plan-team-shared-pool
 ```
 
 ## 参数
 
 | 参数 | 必填 | 类型 | 说明 |
 |------|------|------|------|
-| `--product` | 否 | string | 显式 product id: `agent-plan` / `coding-plan` / `agent-plan-team` / `coding-plan-team`。不传则默认走自动探订阅 |
-| `--all` | 否 | bool | 强制查所有 4 个 product,没订阅的桶 endpoint 自己返 subscribed=false 行。**跟 `--product` 互斥** |
+| `--product` | 否 | string | 显式 product id；共享包兼容值 `agent-plan-team-shared-pool`，新写法优先用 `--plan agent-plan-team --type agent-plan-team-shared-pool`。共享包仅企业管理员可用 |
+| `--type` | 否 | string | 共享包传 `agent-plan-team-shared-pool`，必须与 `--plan agent-plan-team` 搭配；共享包没有 tier |
+| `--project-name` | 否 | string | 共享包所属 Project；默认 `default`，通常无需传入 |
+| `--plan` | 否 | string | `--product` 的 PRD 兼容别名，二者互斥。语义与 `--product` 完全相同 |
+| `--all` | 否 | bool | 强制查所有 product,没订阅的桶 endpoint 自己返 subscribed=false 行。**跟 `--product` 互斥** |
 | `--seat` | 否 | string | 仅 team product 有意义。不传时 service 层自动调 `GetSeatInfo` 找 caller 绑定的 seat;传了则跳过该 RPC,直接用提供的 SeatID(管理员视角查别人的 seat) |
+| `--seat-ids` | 否 | string | `--seat` 的 PRD 兼容别名，二者互斥。`usage plan` 一次只查一个 seat，因此只接受单个 SeatID（逗号分隔多个值会报错，批量请用 `usage plan-details --seat-ids`） |
 | `--render` | 否 | bool | 只输出人读额度卡片，不输出 JSON。TTY 下彩色，管道/重定向下保留 Unicode 进度条但去 ANSI；不能与显式 `--format` / `--transform` 混用 |
 
 ## 默认行为(无 `--product` / `--all`)
 
 不传任何 product 时,**默认行为统一**(profile.Type 不再参与派生 — 历史版本曾按 profile 单桶查,V2 起改为统一探所有订阅,因为同一身份常常同时订了多个 product):
 
-1. 4 桶并发探订阅状态:
+1. 并发探订阅状态:
    - **Personal × 2** 走 `ListSubscribeTrade`(`ResourceNames=[RealAgentPlanPersonal]` / `[""]`)
    - **Team × 2** 走 `GetSeatInfo(Scene="agent_plan_enterprise" / "")`(企业版不在 ListSubscribeTrade 暴露,实测返 null;改通过 caller seat 绑定状态探)
+   - **Shared pool** 仅企业管理员:先解析管理员身份,再走 `ListSeatInfos(BizInfo=shared, BillingStatus=[Running])` 找 Project 影子席位；非管理员不探测、不展示
 2. 探到的桶下发对应 usage RPC:
    - `agent-plan` (personal) → `GetAFPUsage`
    - `coding-plan` (personal) → `GetCodingPlanUsage`
    - `agent-plan-team` → 已经拿到 SeatID → `GetSeatAFPUsage(SeatIDs=[id])`
    - `coding-plan-team` → 已经拿到 SeatID → `GetSeatInfoUsage(SeatID=id, Scene="")`
+   - `agent-plan-team` + `agent-plan-team-shared-pool` → 当前 Project 唯一影子 SeatID → `GetSeatAFPUsage(SeatIDs=[id])`，只输出 `monthly`
 3. 一桶失败不挡其它桶 (per-bucket error isolation)
 
 > **多 1 次 RPC 换零 flag 体验**:`ListSubscribeTrade × 2 + GetSeatInfo × 2` 并发约 ~50ms,远低于循环逐 product 查的成本。要跳过这个探测就传具体 `--product`。
 >
-> **Team 桶静默规则**:caller 没绑 seat 时,team 桶在默认探测里**不出现**(避免 admin 没买企业版还看到 "no seat bound" 误导)。要看完整 4 桶(包括 "no seat bound" error 行)用 `--all` 强制。
+> **Team 桶静默规则**:caller 没绑 seat 时,team 桶在默认探测里**不出现**(避免 admin 没买企业版还看到 "no seat bound" 误导)。共享包是管理员专属视图：默认探测、`--all` 和显式 `--product agent-plan-team-shared-pool` 都走本地 IAM 管理员闸门；非管理员返回 `access_denied`，不依赖后端只读权限。
 
 ## 返回值
 

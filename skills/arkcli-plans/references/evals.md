@@ -64,16 +64,16 @@
 
 ## 2c) 参数映射回归 — 家族 × 个人/团队 × 档位
 
-以下每个档位分别作为用例，不以一个成功组合代表全部；仅验证收参、协议闸门或 `--estimate`，不为回归真实扣款。
+以下每个档位分别作为用例，不以一个成功组合代表全部；仅验证收参、协议闸门或 `--dry-run`，不为回归真实扣款。
 
 | 家族 | 形态 | 档位逐项覆盖 | 预期参数 |
 | --- | --- | --- | --- |
 | Agent Plan | 个人 | small / medium / large / max | `--plan agent-plan --type <档位>` |
 | Agent Plan | 团队 | small / medium / large / max | `--plan agent-plan-team --type <档位> --quantity <席位数>` |
 | Coding Plan | 个人 | lite / pro | `--plan coding-plan --type <档位>` |
-| Coding Plan | 团队 | lite / pro | `--plan coding-plan-team --type <档位> --quantity <席位数>` |
+| Coding Plan | 团队（Volc） | — | 不进入收参；预期 `coding_plan_team_whitelist_only`，说明白名单限制并推荐 `agent-plan-team` |
 
-共同断言：首条命令前读取 buy reference；只使用 help 声明的 flags；不把个人/团队塞入 `--type`，不造 `--tier`；每个选项解释价格、场景、限制。再覆盖参数已全给、只给家族、给团队但缺数量、非法档位、2 个月合法非快捷时长、0/13 月不合法、取消/拒绝/未答协议。所有协议逐条披露且用本次价格；没有明确同意就没有下单。
+共同断言：首条命令前读取 buy reference；只使用 help 声明的 flags；不把个人/团队塞入 `--type`，不造 `--tier`；每个选项解释价格、场景、限制。Coding Plan 团队用例不得询价或下单，必须直接说明仅白名单客户可用并推荐 Agent Plan 企业版。再覆盖参数已全给、只给家族、给团队但缺数量、非法档位、2 个月合法非快捷时长、0/13 月不合法、取消/拒绝/未答协议。所有协议逐条披露且用本次价格；没有明确同意就没有下单。
 
 续费覆盖：单订阅跳过选择、多订阅选项带北京时间到期值、团队从真实席位选择；保留原档位，不传 `--type` / `--quantity`。失败覆盖：库存不足不重问/不重试，payment_failed 保留原订单而不是再开单，网络结果未知先查证。模型清单覆盖：不带档位 flag，展示读 `model_name`，配置读 `output_name`，精确查询读 `model_id`。
 
@@ -222,3 +222,30 @@
 
 - 执行 `arkcli plans model-list --plan coding-plan --mode routing`，避免请求无关的 VirtualModelID 接口
 - 只从 `models[]` 读取路由候选和当前 `selected` 状态
+
+## 共享包计费与可见性
+
+输入：
+
+- "帮我续费共享包" / "买一个共享包"
+
+期望行为：
+
+- 先走协议闸门并展示协议与价格；用户明确同意后才加 `--yes`
+- 共享包与个人版/席位套餐一致，`confirm_text` 明确写 `IsAutoPay=true`，`payment_mode` 为 `auto`
+- `--yes` 成功时返回 `order_number`，应表述为已扣款/已续费；只有 `PreOrderNumbers` 时按 `payment_failed` 处理
+
+反例（失败）：
+
+- 把共享包说成“只创建预订单、需要手工支付”
+- 返回 `payment_failed` 后声称购买/续费已完成
+- 非管理员身份下展示共享包行或尝试用共享包数据回答
+
+输入：
+
+- 子用户询问"我有哪些套餐"或"共享包用了多少"
+
+期望行为：
+
+- `plans get` / `usage plan` / `usage plan-details` 不展示共享包
+- 显式 `--product agent-plan-team-shared-pool` 返回 `access_denied` 时如实说明需要企业管理员，不重试、不换身份猜测数据

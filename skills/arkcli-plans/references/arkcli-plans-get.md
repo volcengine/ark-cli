@@ -9,7 +9,7 @@
 >
 > 详见 [`../../arkcli-usage/SKILL.md`](../../arkcli-usage/SKILL.md)。
 
-一次性返回当前账号下**实际持有**的套餐：Agent Plan / Coding Plan 的个人版 + 团队版聚合。读操作，无副作用。
+一次性返回当前账号下**实际持有**的套餐：Agent Plan / Coding Plan 的个人版 + 团队版，以及管理员可见的 Agent Plan Team 共享包。读操作，无副作用。
 
 ## 命令
 
@@ -19,7 +19,9 @@ arkcli plans get
 
 ## 参数
 
-零参数。所有 4 路 plan（agent-plan / agent-plan-team / coding-plan / coding-plan-team）一次并发拉取。
+共享包所属 Project 默认使用 `default`；`--project-name` 可选，仅操作其他 Project 时传入。各 plan 一次并发拉取。
+
+`coding-plan-team` 仅用于存量/白名单客户查询；Volc 已停止 CLI 购买和续费。
 
 ## 返回值
 
@@ -40,6 +42,16 @@ arkcli plans get
       "tier": "medium",
       "status": "Running",
       "seat_id": "seat-..."
+    },
+    {
+      "key": "agent-plan-team-shared-pool",
+      "plan": "agent-plan-team",
+      "type": "agent-plan-team-shared-pool",
+      "name": "Agent Plan Team Shared Pool",
+      "scope": "team",
+      "status": "Running",
+      "quantity": 4,
+      "project_name": "default"
     }
   ]
 }
@@ -47,20 +59,24 @@ arkcli plans get
 
 | 字段 | 出现条件 | 含义 |
 |------|---------|------|
-| `key` | always | 稳定标识：agent-plan / agent-plan-team / coding-plan / coding-plan-team |
+| `key` | always | 稳定标识：agent-plan / agent-plan-team / agent-plan-team-shared-pool / coding-plan / coding-plan-team |
 | `scope` | always | personal / team |
-| `tier` | 持有时 | 个人版：small/medium/large/max（agent）或 lite/pro（coding）；团队版：当前用户席位的 tier |
+| `tier` | 席位套餐持有时 | 个人版：small/medium/large/max（agent）或 lite/pro（coding）；团队席位版：当前用户席位的 tier。共享包没有 tier |
 | `status` | 持有时 | 个人版：Effective / Pending / Expired 等；团队版：Running |
 | `seat_id` | 团队版独有 | 当前用户在该 Scene 下的席位 ID（团队版才有） |
+| `plan` / `type` | 共享包独有 | `plan=agent-plan-team`、`type=agent-plan-team-shared-pool`，表示 shared-pool 是 team 下的类型 |
+| `quantity` | 共享包独有 | 当前 Project 的共享包个数；同一 Project 只有一个 billing instance |
 | `error` | 调用失败时 | API 透出诊断信息；跟 tier/status 互斥 |
 
-**没持有的套餐 / Reclaimed 历史订阅 / 团队版无席位** 会被过滤掉，不出现在数组里。
+**没持有的套餐 / Reclaimed 历史订阅 / 团队版无席位** 会被过滤掉，不出现在数组里。共享包仅企业管理员可见：CLI 会先解析管理员身份，非管理员直接不请求 `ListSeatInfos`、不输出共享包行（不能只依赖后端 AccessDenied，QA 环境子用户可能保留只读权限）。共享包默认按 `default` Project 展示；account-wide profile 也使用该默认值，不会合并多个 Project。
 
 ## 行为细节
 
 - 内部并发拉 `ListSubscribeTrade`（个人版）+ `GetSeatInfo`（团队版）
+- 共享包先通过 `ListSeatInfos(BizInfo=shared, BillingStatus=[Running])` 验证影子席位，再按 `SeatID` 调用 `GetSharedPackageInfo` 读取 `NextPeriodQuota`、`OrderTime`、`ExpiredTime`；交易 `InstanceID` 仅内部使用，不输出
 - 任一 plan 失败不阻塞其它 plan：失败项保留在数组里，带 `error` 字段
 - 团队版仅识别 `BillingStatus=Running` 的有效席位，历史席位（Pending/Expired/Reclaimed）会被过滤
+- `tier=shared` 的影子席位不会被识别为普通 Agent Plan Team 席位
 
 ## 到期时间 / 还剩多少天
 

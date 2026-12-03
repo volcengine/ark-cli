@@ -27,7 +27,7 @@ metadata:
 - profile 写操作（create / use / set-default / keys / models / delete / rename）一律走 `arkcli profile <verb>`；旧的 `arkcli config init/list/show/switch/delete` 已 deprecated，不要再引导用户用
 - 普通身份准入使用 `arkcli auth status` / `arkcli auth whoami`，默认资源与路由检查使用 `arkcli resources list`；不要为业务准入自动进入 Profile 管理
 - 用户明确要查看或管理 Profile 时才运行 `profile show/list/keys list`，执行前先说明它们可能在线同步并回写 Key；脱敏 stdout 不代表本地配置无副作用
-- ProfileType 五种：`platform` / `agent-plan` / `agent-plan-team` / `coding-plan` / `coding-plan-team`；其 text/image/video 所需的数据面、凭证与资源不同
+- ProfileType 六种：`platform` / `agent-plan` / `agent-plan-team` / `agent-plan-team-shared-pool` / `coding-plan` / `coding-plan-team`。Pool 是 Agent Plan Team 下的类型，不是独立 plan；其 `plan=agent-plan-team`、`plan_tier` 为空，凭证是管理员分发的 Pool API Key。登录类型菜单不默认展示 Pool；有 Key 的用户通过 `profile create --type agent-plan-team-shared-pool --default-api-key <pool-key>` 或 helper 显式配置
 - 用户只想临时传 API Key / Base URL / Endpoint 时，不要创建、切换或修改 profile；先读 [`../arkcli-shared/references/execution-context.md`](../arkcli-shared/references/execution-context.md)
 
 ## 适用场景
@@ -129,6 +129,7 @@ Agent 行为约定：
 | `agent-plan` | 火山方舟 Agent Plan 订阅（个人版） | `/api/plan/v3` | OpenTOP + Plan API | ✓ tier 目录按 `OutputModalities` 动态过滤 |
 | `coding-plan` | 火山方舟 Coding Plan 订阅（个人版） | `/api/coding/v3` | OpenTOP + CodingPlan API | text: 套餐内文本模型；image/video: 借道 platform 数据面 + 用户 +deploy 的 endpoint id (S10, commit f69be53) |
 | `agent-plan-team` | Agent Plan 团队席位 | `/api/plan/v3` | OpenTOP + Plan API | text/image/video 都用套餐模型 + 团队席位 Key |
+| `agent-plan-team` + `shared-pool` | Agent Plan Team 共享包 | `/api/plan/v3` | OpenTOP + Plan API | text 走共享包模型；Key 由管理员手工分发，不自动刷新；无 tier |
 | `coding-plan-team` | Coding Plan 团队席位 | `/api/coding/v3` | OpenTOP + CodingPlan API | text 用套餐模型 + 团队席位 Key；image/video 用 platform Endpoint + 后付费 API Key |
 
 > Coding Plan 个人版的 text lane 使用后付费 API Key；Coding Plan Team 只有 text

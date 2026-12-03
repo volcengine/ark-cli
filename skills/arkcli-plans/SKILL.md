@@ -1,7 +1,7 @@
 ---
 name: arkcli-plans
 version: 1.2.4
-description: "ARK 套餐管理(Agent Plan / Coding Plan,个人版 + 企业版):查询持有 / 购买 / 续费 / 模型清单 / 轮换 APIKey,**以及企业版席位的全部管理操作**:列出席位(`plans team seat-list`)、给员工分配席位(`plans team seat-assign`)、查谁绑了哪个 seat、轮换席位 APIKey(`plans team rotate-apikey`)。也负责购买参数的逐步澄清，以及 `payment_failed` + Order ID 后回到已有订单补单/取消，禁止重新 buy。命中关键词:套餐 / 买 / 续费 / 列席位 / 看 seat 绑定 / 谁绑了哪个 seat / 给员工分席位 / 解绑 / 团队席位 admin 视图 / 轮换 APIKey。反触发：Token 额度包/资源包不是 Agent Plan/Coding Plan，应走 arkcli-profile 判断 platform 切面。**用量类问题(还剩多少额度 / 用了几成 / 每个 seat 用了多少)走 [arkcli-usage](../arkcli-usage/SKILL.md)。**动词路由:**列 / 绑 / 分 / 轮换 / 解绑** → 这里;**用 / 消耗 / 多少** → arkcli-usage。另含 harness-status:只读查看本机 AI Agent(claude-code/codex/opencode/openclaw/trae)上 Agent Plan 内置 MCP(豆包搜索/dataPro/OpenViking)装没装、key 就没就绪;命中:我的 MCP 装好了吗 / 查 MCP 安装状态 / 看 agent 上的 MCP / harness 状态。"
+description: "ARK 套餐管理(Agent Plan / Coding Plan,个人版 + 企业版;Coding Plan 企业版仅存量/白名单管理,不再支持 CLI 购买/续费):查询持有 / 购买 / 续费 / 模型清单 / 轮换 APIKey,**以及企业版席位的全部管理操作**:列出席位(`plans team seat-list`)、给员工分配席位(`plans team seat-assign`)、查谁绑了哪个 seat、轮换席位 APIKey(`plans team rotate-apikey`)。也负责购买参数的逐步澄清，以及 `payment_failed` + Order ID 后回到已有订单补单/取消，禁止重新 buy。命中关键词:套餐 / 买 / 续费 / 列席位 / 看 seat 绑定 / 谁绑了哪个 seat / 给员工分席位 / 解绑 / 团队席位 admin 视图 / 轮换 APIKey。反触发：Token 额度包/资源包不是 Agent Plan/Coding Plan，应走 arkcli-profile 判断 platform 切面。**用量类问题(还剩多少额度 / 用了几成 / 每个 seat 用了多少)走 [arkcli-usage](../arkcli-usage/SKILL.md)。**动词路由:**列 / 绑 / 分 / 轮换 / 解绑** → 这里;**用 / 消耗 / 多少** → arkcli-usage。另含 harness-status:只读查看本机 AI Agent(claude-code/codex/opencode/openclaw/trae)上 Agent Plan 内置 MCP(豆包搜索/dataPro/OpenViking)装没装、key 就没就绪;命中:我的 MCP 装好了吗 / 查 MCP 安装状态 / 看 agent 上的 MCP / harness 状态。"
 metadata:
   requires:
     bins: ["arkcli"]
@@ -42,9 +42,9 @@ metadata:
 
 购买信息缺失时按固定顺序逐个收敛，不把所有问题堆在同一轮：
 
-1. 先问套餐家族：`Agent Plan` 还是 `Coding Plan`。
-2. 再问版本与档位：只列已选家族的个人版档位及一个企业/团队版入口。个人版选择同时确定 `--plan` 与 `--type`；企业入口只确定团队 `--plan`。
-3. 选择企业/团队版后，再单问同家族档位 `--type`，然后单问席位数 `--quantity`。Agent Plan 档位为 `small/medium/large/max`，Coding Plan 为 `lite/pro`。
+1. 先问套餐家族：`Agent Plan` 还是 `Coding Plan`（Coding Plan 企业版不再通过 CLI 销售，只有个人版可购买）。
+2. 再问版本与档位：只列已选家族的个人版档位，或 `Agent Plan 企业版` 入口。个人版选择同时确定 `--plan` 与 `--type`；企业入口只确定 `agent-plan-team`。
+3. 选择 Agent Plan 企业版后，再单问档位 `--type`，然后单问席位数 `--quantity`。Agent Plan 档位为 `small/medium/large/max`。用户明确要购买或续费 `coding-plan-team` 时，不进入收参，直接说明该能力仅对白名单客户开放、请联系销售开白，并推荐 `agent-plan-team`。
 4. 最后问时长 `--duration`，收齐后进入协议确认。
 
 档位选项必须说明当前价格、典型场景和关键限制，按 [buy 的档位说明](references/arkcli-plans-buy.md#档位选项的业务说明) 核对来源，不只显示裸档位名；未知价格/权益明确标未确认。时长可提供 1 / 3 / 6 / 12 月快捷选项，但仍接受 1–12 内的其他合法整数。
@@ -57,13 +57,13 @@ metadata:
 
 `ProductStockNotEnough` 表示库存不足，不是参数错误；不重试、不重问已确认参数、不换档或拆单，按 [buy 的失败语义](references/arkcli-plans-buy.md#失败语义) 交付对应套餐控制台处理入口。transport error 同样保留本轮参数，不能重新开始购买向导。
 
-续费不重新选档位：先确认 `--plan` 与续费月数，团队版从当前席位清单选择 `--seat-ids`；沿用原订阅/席位档位，不传购买专用的 `--type` 或 `--quantity`。用户已说清的参数不重复追问。仅询价走 `pricing plans` 或对应命令的 `--estimate`，不下单。
+续费不重新选档位：先确认 `--plan` 与续费月数，团队版从当前席位清单选择 `--seat-ids`；沿用原订阅/席位档位，不传购买专用的 `--quantity`。共享包是 Team 下的 `agent-plan-team-shared-pool` type，需要 `--type`；Project 默认 `default`，用户无需显式传入。用户已说清的参数不重复追问。只做本地计划预览用 `--dry-run`；真实价格由协议闸门内部的在线询价返回。
 
 协议闸门返回后，把本次套餐、档位、时长、席位范围、实付价 `total_amount_cny` 与原价（如有）一起交付；价格和权益以当前返回为准，不用历史示例价承诺优惠、视频资格或有效期。超时/连接中断不能证明“未下单、未扣款”：保留错误和已有订单/席位 ID，先核对订单状态，不自动重放计费写操作。
 
 ## 🔒 协议闸门（plans buy / plans renew 强制流程）
 
-`plans buy` / `plans renew` 是**计费写操作**，加 `--yes` 才真扣款。**不传 `--yes` 不传 `--estimate` 时**, CLI 不下单, 而是返回:
+`plans buy` / `plans renew` 是**计费写操作**，加 `--yes` 才真扣款。**不传 `--yes` 时**, CLI 不下单, 而是返回:
 
 ```json
 {
@@ -82,14 +82,14 @@ metadata:
 
 **违反这条流程 = 帮用户跳过法律合规步骤**。这跟 frontend 购买面板的 "我已阅读并同意《...》" checkbox 等价 — 必须真人看过才能勾。
 
-`--estimate` 是在线询价路径,不下单也不需要协议确认；它不是 Client Preview。用户最终走 `--yes` 真下单时仍需先看协议。
+`--dry-run` 是本地 Client Preview，只输出执行计划，不联网、不询价、不下单。真实价格由协议闸门内部的在线询价返回；用户最终走 `--yes` 真下单时仍需先看协议。
 
 ## 业务定位
 
 `arkcli plans` 管理两类 ARK 套餐：
 
-- **Agent Plan**（agent-plan / agent-plan-team）：智能体调用套餐，按 tier 划档（small/medium/large/max）
-- **Coding Plan**（coding-plan / coding-plan-team）：编程辅助套餐，按 tier 划档（lite/pro）
+- **Agent Plan**：智能体调用套餐。Agent Plan Team 席位套餐按 tier 划档；共享包是 Agent Plan Team 下的 `shared-pool` 类型，按 Project 共享额度池，没有 tier
+- **Coding Plan**（coding-plan / coding-plan-team）：编程辅助套餐，按 tier 划档（lite/pro）。`coding-plan-team` 仅存量/白名单客户管理，Volc 已停止 CLI 购买和续费。
 
 两类套餐都有个人订阅与企业/团队席位，但 **Key 来源不能按 personal/team 一刀切**：
 
@@ -98,9 +98,12 @@ metadata:
 | `agent-plan` 个人版 | 个人订阅 | `Scene=RealAgentPlanPersonal` 专属 Key；仅此类型可用 `plans personal rotate-apikey` | `/api/plan/v3` |
 | `coding-plan` 个人版 | 个人订阅 | 与 `platform` 共用普通 API Key 池；在普通 Key 管理入口处理，**没有 Coding Plan 个人版专属 Key** | `/api/coding/v3` |
 | `agent-plan-team` | 企业席位 | 当前 Running 席位的 Key；用 `plans team rotate-apikey` 管理 | `/api/plan/v3` |
+| `agent-plan-team` + `agent-plan-team-shared-pool` | Project 共享额度池 | 管理员手工分发的共享包专用 Key；不自动刷新、不走席位轮换；无 tier | `/api/plan/v3` |
 | `coding-plan-team` | 企业席位 | 当前 Running 席位的 Key；用 `plans team rotate-apikey` 管理 | `/api/coding/v3` |
 
 > personal 一个账号下一份订阅；team 是按席位（SeatID）粒度管理，每个席位绑一个子用户。
+
+> **Coding Plan 企业版（coding-plan-team）：** Volc 已停止 CLI 新购和续费。`plans buy/renew --plan coding-plan-team` 会在参数阶段返回 `coding_plan_team_whitelist_only`，不会询价、下单或发起 API 请求；如需购买请联系销售开白，推荐改买 `--plan agent-plan-team`。存量/白名单客户仍可用 `plans get`、`plans model-list/model-apply`、`plans team seat-list/seat-assign/rotate-apikey` 和 usage 查询。
 
 > **本 skill 不含套餐用量 / 配额查询**（"用了多少 / 还剩多少 / 几号刷新 / 按模型拆分"）。`plans get` 只回答"我**持有**哪些套餐 + 状态(Effective/Running)"，不回答"用了多少"。配额视图在 [`../arkcli-usage/`](../arkcli-usage/SKILL.md) — 详见下方"快速决策"分流表。
 
@@ -143,8 +146,8 @@ metadata:
   - "团队席位的用量" → `arkcli usage seats --product agent-plan-team --with-usage`
 - 用户问 "Agent Plan / Coding Plan 支持什么模型 / 上下文多长 / 最大输入输出多少 / 是否支持图片或视频输入"：`arkcli plans model-list --plan <plan>`；只需要直接 ModelName 时加 `--mode direct`，只需要 `ark-code-latest` 路由候选时加 `--mode routing`，需要对照两类清单时使用默认 `--mode all`。`models[]` 是路由候选，`direct_models[].model_name` 才是可直接配置/调用的 ModelName，两类条目都可读取 `context_window` / `max_input_tokens` / `max_completion_tokens` / `input_modalities` / `load`
 - 用户要 "切换 ark-code-latest 底层模型 / 改成 Auto 智能调度 / 锁定某个模型"：`arkcli plans model-apply --plan <plan> --model <model-id|output-name|auto>`（**写操作**，与控制台联动；可选项先用 `plans model-list --mode routing` 确认）
-- 用户要“买套餐”：读 [buy.md](references/arkcli-plans-buy.md)，收齐 `--plan`、`--type`、`--duration`，团队版另收 `--quantity`，不要替用户做选择
-- 用户要“续套餐”：读 [renew.md](references/arkcli-plans-renew.md)，确认 `--plan`、续费月数，团队版另选已有 `--seat-ids`；保持原档位，不传 `--type` / `--quantity`
+- 用户要“买套餐”：读 [buy.md](references/arkcli-plans-buy.md)，收齐 `--plan`、`--type`、`--duration`，Agent Plan 企业版另收 `--quantity`，不要替用户做选择。`coding-plan-team` 不可购买：说明白名单限制并推荐 `agent-plan-team`
+- 用户要“续套餐”：读 [renew.md](references/arkcli-plans-renew.md)，确认 `--plan`、续费月数，Agent Plan 企业版另选已有 `--seat-ids`；保持原档位，不传 `--type` / `--quantity`。`coding-plan-team` 不可通过 CLI 续费：说明白名单限制并联系销售
 - 使用 plan 时被拦 `plan_agreement_required`（三方渠道订单首用签署）：见 [references/arkcli-plans-agreement-signing.md](references/arkcli-plans-agreement-signing.md)；**禁止**擅自设 `ARKCLI_ALLOW_HEADLESS_PLAN_AGREEMENT` 替用户签署，引导用户在交互式终端完成签署
 - 使用 plan 时返回 `plan_agreement_status_unavailable`：签署状态尚未确认，检查网络与登录状态后重试；`--yes` 和 `ARKCLI_ALLOW_HEADLESS_PLAN_AGREEMENT` 都不能绕过该错误
 - 用户要 "重置 / 轮换 APIKey"：分清个人版还是企业版，参考对应 reference；**写操作，原 APIKey 立即失效**，必须按 reference 走二次确认（除非用户明确要 `--yes` 跳过）
@@ -166,8 +169,8 @@ metadata:
 
 | 命令 | 风险 | 必做项 |
 |---|---|---|
-| `plans buy` | **计费**，`IsAutoPay=true` 自动扣款 | 必须先不带 `--yes` 走协议闸门 → 把 agreements 展示给用户 → 用户明确同意后加 `--yes`。详见 [协议闸门流程](#-协议闸门plans-buy--plans-renew-强制流程) |
-| `plans renew` | **计费**，自动扣款 | 同 buy 协议闸门;团队版必传 `--seat-ids` |
+| `plans buy` | **计费**：个人版/席位套餐/共享包全部 `IsAutoPay=true` / `AutoPay=true` 自动扣款 | 必须先不带 `--yes` 走协议闸门 → 把 agreements 展示给用户 → 用户明确同意后加 `--yes`。成功以 `order_number` 为准；支付失败按 `payment_failed` 处理。详见 [协议闸门流程](#-协议闸门plans-buy--plans-renew-强制流程) |
+| `plans renew` | **计费**：个人版/席位套餐/共享包全部自动扣款 | 同 buy 协议闸门;团队版必传 `--seat-ids`；共享包不能传 `--seat-ids` |
 | `plans personal rotate-apikey` | **原 APIKey 立即失效** | 默认走 [Y/N] 确认；提醒用户同步替换 harness 配置 |
 | `plans model-apply` | 改变套餐请求路由指向（立即生效、与控制台联动） | 非交互必须显式 `--model`；先用 `plans model-list --mode routing` 确认可选目标；团队版无席位会报错 |
 | `plans team seat-assign` | 修改席位绑定关系 | 显式 `--bind seat-id=user-id`，自动调 IAM 反查 UserName |

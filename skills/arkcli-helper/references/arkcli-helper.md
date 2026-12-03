@@ -493,3 +493,18 @@ arkcli helper reset <harness>
 完整移除 arkcli 注入的 provider/env/model + 内置 MCP server；Volc 还会移除 arkcli 托管的路由 hook/tool/plugin，并恢复 ArkCLI 拥有且未被外部修改的原生 WebSearch 字段(保留用户其它配置)。**该命令不是“只恢复搜索”**。Trae 项目级 MCP 注入用 `arkcli helper reset trae --scope project` 移除；原生搜索 Hook 始终按当前项目根恢复。Codex profile 注入用 `arkcli helper reset codex --codex-profile <name>` 移除;全局注入用 `arkcli helper reset codex --codex-config-scope global` 移除；原生搜索配置始终位于当前项目根 `.codex/config.toml`，与该 flag 独立。
 
 Desktop 原生写入回归：configure 后验证原生条目、appliedId、deploymentMode 和 ArkCLI receipt；连接或选择漂移不认领；无关偏好不影响；reset 恢复旧选择、保留用户修改、两端隔离且可重复；坏元数据整事务回滚。
+
+## Agent Plan Team 共享包
+
+- 若本机还没有 `agent-plan-team-shared-pool` profile，交互式 profile 选择器会提供“新建共享包 profile”入口。
+- 管理员身份下，Helper 会按**共享包 profile 自身的 Project** 从 Ark 控制台影子席位自动读取 Pool API Key 并写回 profile，不需要手工粘贴；已有共享包 profile 也会自动刷新。非管理员才回退到掩码输入管理员分发的专用 Key。
+- Helper 不为该类型实时拉取普通 Key 池、席位 Key，也不执行 read reconcile；写入 Harness 的 Key 就是 profile 中保存的 Pool Key 原值。
+- 模型清单使用 `Edition=enterprise` / `BizInfo=shared`。一期共享包不走智能路由写控制面，向导只让用户选择可直接写入本地配置的具体模型。
+- 共享包 profile 不注入 OpenViking / Supabase，也不会因为存在共享包影子席位而生成普通团队席位 profile。
+- 若管理员已提供共享包 Key，也可以先显式执行：
+
+```bash
+arkcli profile create --type agent-plan-team-shared-pool
+```
+
+然后再运行 `arkcli helper`。
