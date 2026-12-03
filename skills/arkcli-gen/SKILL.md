@@ -1,7 +1,7 @@
 ---
 name: arkcli-gen
 version: 2.1.4
-description: "火山方舟 Ark 图片/视频生成与编辑入口，包括对已交付媒体的后续修改和保留规格验收。支持 profile 默认资源与临时 API Key/Base URL/Endpoint；显式 Endpoint 不受当前 plan profile 误导。图片同步返回，视频异步轮询。"
+description: "火山方舟 Ark 图片/视频生成与编辑入口及 Agent Plan 个人版/企业版 HTTP/WS TTS 语音合成，包括对已交付媒体的后续修改和保留规格验收。支持 profile 默认资源与临时 API Key/Base URL/Endpoint；显式 Endpoint 不受当前 plan profile 误导。图片同步返回，视频异步轮询。"
 metadata:
   requires:
     bins: ["arkcli"]
@@ -11,6 +11,9 @@ metadata:
 # arkcli 生成工作流（+gen）
 
 **CRITICAL — 开始前 MUST 先用 Read 工具读取 [`../arkcli-shared/SKILL.md`](../arkcli-shared/SKILL.md)（认证闸门、模型查找回退、共享安全规则）。**
+
+**语音合成分支**：支持 HTTP、WS 单向/双向 TTS、增量文本流、比特率、情绪强度和字幕。TTS、配音、朗读使用 `arkcli +gen --modality audio <text>`；先读 [`references/arkcli-gen-audio.md`](references/arkcli-gen-audio.md)。该分支使用火山 Agent Plan 个人版或企业版 profile，音频参数与执行顺序见该参考；图片/视频按下文 Resources 和模型目录流程执行。只预览时直接执行叶子的 `--dry-run`，无需在线鉴权查询。
+
 
 **CRITICAL — 真实生成是工作流，不是猜一条命令：按 `Step 1 → Step 2 → 必要时 Step 2.5 → Step 3` 执行。用户只要求 `--dry-run` 时例外：全程本地，不先跑在线 Resources / Models / Usage 准入；在线未知项保留 `unresolved`。执行前务必读 [`references/arkcli-gen.md`](references/arkcli-gen.md)。**
 
@@ -113,6 +116,23 @@ explicit --modality > output_modalities > task types > unknown
 - "生成一个视频" / "文生视频"
 - 图生图 / image-edit / 加参考图；图生视频(I2V)；参考视频(R2V)；参考音频
 - "用这张图当首帧生成视频" / "保持这个参考视频的运动"
+
+## 视频输入角色速查（首帧 / 首尾帧 / 多参考）
+
+Seedance 2.x 对 `content[].role` 严格校验，**不要靠“第 1 张图默认首帧”猜模式**。先按用户意图选一种：
+
+| 意图 | 写法 |
+|---|---|
+| 单图首帧 | `--input first_frame:@start.jpg` |
+| 首帧 + 尾帧 | `--input first_frame:@start.jpg --input last_frame:@end.jpg` |
+| 多参考（人物/服装/场景/风格） | `--input reference_image:@ref1.jpg --input reference_image:@ref2.jpg` |
+| 参考视频 / 续写 | `--input reference_video:@ref.mp4`，可再加 `--input reference_image:@person.jpg` |
+
+- Agent 生成命令优先用完整角色名 `first_frame:` / `last_frame:` / `reference_image:` / `reference_video:` / `reference_audio:`；`first:` / `last:` / `ref:` 是别名，不要混用，也不要依赖服务端按位置推断。
+- 带视频/音频的请求里每个素材都必须带 role；图片缺 role 会 400（`role must be specified for image contents`）。
+- Seedance 2.0 实测首帧/首尾帧模式与多参考模式互斥；不要同时传 `first_frame` 和 `reference_image`，除非精确模型能力明确允许。
+- 多图但用户没说哪张是首帧/尾帧时，先确认角色再提交；**不要默认第一张就是首帧**。
+- 用户说“参考这张图”默认 `reference_image:`；只有“从这张图开始 / 作为首帧”才用 `first_frame:`。不要提交付费任务反复试角色，先读能力，必要时只做本地 `--dry-run`。
 
 ## 工作流总览
 
@@ -244,6 +264,7 @@ arkcli +gen --model "$MODEL" --input @ref.jpg "<prompt>"
 - Endpoint 的模态由 Step 1 权威元数据自动解析；仅在元数据为 `unknown` /
   `image_or_video` 且用户意图仍不足时要求显式 `--modality`。
 - **产物默认自动下载到 CWD**（或 `--save-to <dir>`）；JSON 里的 `local_path` 是持久产物，预签名 `output_url` 24h 失效，优先引用 `local_path`。`--save-to=""` 关闭
+- **图片默认额外归档到产品 gallery**；不需要时传 `--no-gallery` 或设置 `ARKCLI_NO_GALLERY=1`
 - **自动用系统默认程序打开产物**：默认仅当 stdout 是交互式终端（人直接在终端跑）才打开——agent / 管道 / CI 抓 stdout（非 TTY）时**不弹窗**，只返回 `local_path`。`--open` 强制打开、`--no-open` 强制不打开。仅对已落地本地文件生效（异步视频未 `--wait` 时无本地文件、不打开）；多产物只打开前若干个
 - **🔑 你是 agent，默认带 `--open`**：你（AI agent）调用 arkcli 时 stdout 被你接管 = 非 TTY，默认 auto 不会弹窗，用户只能看到文件路径、看不到成品。**为了让用户直接看到生成的图/视频，凡是给真人出图/出视频的 `+gen` 与轮询到 `succeeded` 的 `gen get`，默认都加 `--open`**（`--open` 无视 TTY 强制在用户桌面打开）。例外只在：用户明确说"别打开/在脚本里/批量/不要弹窗"，或一次出图 >4 张批量场景 → 这时省略 `--open` 或显式 `--no-open`。
 

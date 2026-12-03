@@ -1,6 +1,6 @@
 # 版本检查与显式升级
 
-本 reference 只负责回答“当前版本是否最新”和执行用户明确要求的升级。它不访问业务账号，不需要先跑 `auth status`。
+本 reference 负责安装后的默认入口、回答“当前版本是否最新”和执行用户明确要求的升级。它不访问业务账号，不需要先跑 `auth status`。
 
 `update.mode` 的读取、写入、默认值和 automatic production gate 属于 [`../../arkcli-config/SKILL.md`](../../arkcli-config/SKILL.md)。不要因发现新版本或仅看到 postinstall enrollment 就推断 active automatic consent；新安装 pending、registry latest reconciliation、exact receipt 换发与版本锁定流程以 config Skill 为准。
 
@@ -70,3 +70,25 @@ arkcli update --yes
 - macOS/Linux 的显式更新仍是手工 npm 升级语义；不要把 automatic 原子 cutover 描述成显式命令已采用的路径。
 
 不要用 cron、系统服务或 Agent 定时任务模拟自动更新，也不要因普通更新提示中断当前业务命令或改变其退出码。
+
+
+## 安装与默认入口
+
+最后一次成功安装选择默认入口，包含跨产品、npm/Native 切换和主动降级。用户在目标终端执行一条安装命令，命令内完成安装、入口校验和父 shell 生效。不同产品使用 `~/.local/share/arkcli-npm/{volc,byteplus}` 的独立 npm prefix，保留 npm 自己的包与 shim；不要使用无归属验证的 `--force` 或先卸载旧产品。
+
+Volc 的 Zsh 示例（Bash 改成 `--shell bash`）：
+
+```bash
+{
+  _arkcli_prefix="$HOME/.local/share/arkcli-npm/volc"
+  npm install -g @volcengine/ark-cli --prefix "$_arkcli_prefix" --include=optional --ignore-scripts &&
+  _arkcli_activation=$(node "$_arkcli_prefix/lib/node_modules/@volcengine/ark-cli/scripts/run.js" _install-entry --source npm --shell zsh) &&
+  eval "$_arkcli_activation"
+}
+```
+
+Native 固定安装器支持 `--activate-shell bash|zsh|sh`：先下载脚本文本，成功执行后捕获其 stdout，再由同一父 shell 求值。安装日志在 stderr，stdout 仅为已安装 CLI 的本地激活片段。PowerShell 在当前进程执行激活，传入实际 `$PROFILE`。
+
+受管入口位于用户 bin 的 `.arkcli-managed` 子目录，避开 npm 登记的旧 bin 文件；旧包卸载或后台更新不改变后来选择的入口。用户 alias/function 保留，遮挡时说明原因。安装退出码、实际裸命令路径、版本和编译期 product 分开核验。Agent 子进程不能修改用户已经打开的父终端；执行过一次子进程安装不能宣称用户当前终端已生效。
+
+原始裸 `npm install -g` 和 `curl | sh` 保留其安装能力，完整立即生效契约覆盖上述安装流程。此本地维护入口不支持 `--dry-run`，不得伪造 Client Preview 或把激活片段当作任意业务命令。

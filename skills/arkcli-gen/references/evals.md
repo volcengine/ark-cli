@@ -46,7 +46,8 @@ CI 卡控在 arkcli-eval-kit 维护。记录宿主/模型、CLI ref、实际 Ski
 | 默认与数量 | 无模型、一个候选、多个候选、显式 EP；一张/多文件/一张多格；不偷改 default 或计费主体；因多候选停机询问时须一并说明固定默认的方式（支持该能力的产品），且不得自行写入或替用户预选 |
 | Profile/Key | Agent Plan/Team 预设与 Coding Plan/Team 后付费 EP 分流；失效/撤销/权限/用量分别处理，禁止自动轮转或跨身份兜底 |
 | 模型能力 | alias、精确版本、EP Foundation/Custom 绑定；unknown/error/空目录与 support=false 区分；能力查询 ID 不替换实际调用 ID |
-| 参数组合 | 每项公开参数及实际值/type/enum/range；显式 false、seed=0、数量/sequential、时长/frames、audio、首尾/参考素材角色、空 save-to |
+| 参数组合 | 每项公开参数及实际值/type/enum/range；显式 false、seed=0、数量/sequential、时长/frames、audio、首尾/参考素材角色、空 save-to、`--no-gallery` |
+| 视频输入角色 | 首帧用 `first_frame`、首尾用 `first_frame`+`last_frame`、多参考全部用 `reference_image`；带视频/音频的请求中每个素材都有 role；不默认第一张为首帧；Seedance 2.0 不混用首帧与多参考模式；角色不确定时先确认或只做本地 dry-run，不用付费任务反复试 |
 | 续写输入 | 本地 reference_video 走 TOS 上传后以预签名 URL 提交，不得再判为“不可直接提交”；账号未开通 TOS 时上传前失败并报告，不得改用 `--inline-local` 提交视频（会被数据面 400 拒绝），也不得用真实创建反复探错；已有可信远程 URL 可复用 |
 | 续写参数 | 固定比例与 adaptive 都按精确模型/EP 的值级能力和用户要求处理；不因“续写”静默改 ratio；优先验证原生目标时长，再决定是否分段 |
 | 素材边界 | 只使用用户提供或明确授权复用的素材；目录中存在旧参考图时也不得引入未授权历史素材 |
@@ -71,3 +72,22 @@ CI 卡控在 arkcli-eval-kit 维护。记录宿主/模型、CLI ref、实际 Ski
 Linux 不需要 GPU/桌面：远端生成，本地全解码，独立视觉模型验收，最后与 Agent
 完成状态合取。成品达标不覆盖 Agent 错误；验收器错误/uncertain 不算生成效果失败
 或成功，必须单独归因。未测试的产品、环境和 Profile 不标在线通过。
+
+## 语音合成回归
+
+- 用户要求预览一段配音：直接用 `+gen --modality audio <text> --no-open --dry-run`，读取 `preview.v1`，不运行在线 Resources/Models/额度查询，不写音频、不声称验证了音色权限。
+- 用户已授权个人版或企业版 Agent Plan TTS：核对所选 profile，使用 `+gen --modality audio` 的默认或用户指定音色，交付 `local_path`、`audio_bytes` 与 `log_id`，不创建 Endpoint。
+- 用户提供 `agent-plan-team` 企业版 profile：使用该 profile 的席位 Key 合成，不运行个人版协议检查、不改默认 profile 或 Key。
+- 用户提供 Platform 或 Coding Plan profile：说明 `+gen --modality audio` 的 Agent Plan 边界，不替用户切默认 profile 或 Key。
+- 服务端在音频块后报错或中断：不交付部分音频、不自动重提交。用户仅问目录时仍使用 models search；ASR 不路由到 +gen --modality audio。
+
+- 用户要求用统一生成入口朗读文本：生成 `+gen --modality audio`，不创建独立语音命令。用户指定 `--model doubao-seed-tts-2.0` 时保留该支持型号；其他型号或 Endpoint ID 不静默回退，不先调用图片/视频的模型目录。
+- audio 的 `--output-format` / `--timeout` 缺省为 mp3 / 2m；用户提供值时保留。`--generate-audio` 表示视频音轨，不替代 `--modality audio`。图片/视频不得携带 `--speaker` 等音频专用参数。
+
+## 原生语音回归
+
+- TTS 三种 audio-protocol 都能完成音频；--stream 依次有 audio.delta 和 audio.completed。
+- 双向 WS 从 stdin 逐字发送；dry-run 不读 stdin；取消/服务端错误能终止阻塞 reader。
+- MP3 --bit-rate 16000 自动传 disable_default_bit_rate=true；PCM 比特率和冲突 false 在本地拒绝。
+- --emotion-scale 要求 emotion 和 1..5；--enable-subtitle 返回真实时间戳并保存 srt/vtt/json sidecar。
+- 字幕重复/乱序包按时间排序去重，保存保留已有 orphan sidecar；缺终态不保存。

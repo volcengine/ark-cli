@@ -18,10 +18,14 @@ metadata:
 
 ## 创建 Agent 的最小决策表
 
+用户要求 Vision / Ultra / 视觉创作 Agent，或召回资料提到 `ultra_vision_agent_preview` 时，先读 [Vision Agent](references/vision-agent.md)，不要套用下方普通 Agent 主模型与默认工具流程。仅要求“会生图”不等于指定 Vision 类型。
+
 仅咨询参数含义、命令用法或解读已有完整 stdout 时，能从文档与当前证据回答就直接回答，
 不为概念解释发起 live 查询。只有账号当前配置、资源状态或模型实时可用性等问题才查服务端。
 已拿到完整结果时复用它；名称搜索/grep 无命中不等于资源不存在，先确认目标是 Agent、
 Environment 还是 Session。用户提供明确 ID 时直接查对应资源，不先列全量清单。
+
+用户明确使用第三方模型/BYOK 时，先读 [BYOK 模型配置与请求凭证](references/byok.md)。不要把该模型强行匹配到 ArkModels，也不要自动改用方舟模型。
 
 | 用户输入 | AI Agent 的处理 |
 | ---- | ---- |
@@ -30,8 +34,8 @@ Environment 还是 Session。用户提供明确 ID 时直接查对应资源，�
 | 未指定 Skill | 先查本账号 custom skill；没有合适候选再查 market/SkillHub skill |
 | 给出本地 Skill zip | 先调用 `agent skill create --zip`，拿到返回的 `skill-...` ID 和版本后再创建 Agent |
 | 未指定工具 | 使用 CLI 注入的完整默认工具集；显式传 `--tool` 时全量替换默认工具 |
-| 未明确要求多模态工具 | 不查询工具模型，不添加多模态工具集、image_generate/video_generate 或其 Models；保留普通默认工具，不能因所选模型支持多模态输入而自行添加 |
-| 未指定环境 | 创建 Session 时自动选择当前项目最新环境；没有可用环境才提示创建或传入环境 ID |
+| 未明确要求工具模型绑定 | 不查询工具模型，不自行添加 image_generate/video_generate 或其 Models；保留普通默认工具。明确要求 Todo 时按 [Todo 配置](references/todo-write.md)添加所属工具集，但不启用生图/视频 |
+| 未指定环境 | 先确认 Session 的实际 Project，再选择同 Project 的 Environment 并显式传 ID；不得从 account-wide 结果直接取最新环境，见 [项目一致性](references/session-files.md#session-项目一致性) |
 | 创建成功 | 必须回读 `agent agent get <agent-id> --format json`，展示服务端最终的 Model、System、Tools、Skills、McpServers 和扩展配置 |
 | 用户期待 Agent 回复 | 短请求使用 `+new session ... --message` 或 `events send ... --stream`；大 payload / 长耗时任务使用 `events send --poll`，或 send 立即返回后按 cursor 轮询 events / 使用 `+tail`，不要让所有任务都阻塞等待 |
 
@@ -57,9 +61,15 @@ Environment 还是 Session。用户提供明确 ID 时直接查对应资源，�
 
 | 用户意图 | 首选命令 | 细节 |
 | ---- | ---- | ---- |
+| 仅开通 MA 服务（火山） | `arkcli agent activate`；不创建资源、不开通模型 | [`references/activation.md`](references/activation.md) |
 | 创建 / 更新 / 删除 Managed Agent | `arkcli agent agent ...` | [`references/agent.md`](references/agent.md) |
+| 配置多 Agent 协作（仅火山新协议） | create/update `--multiagent`；Session `--agent-overrides` | [`Multiagent 配置`](references/agent.md#multiagent-配置) |
+| 接入飞书 Channel（仅火山） | `arkcli agent channel ...` | [`Channel`](references/interfaces-gaps.md#channel火山) |
+| 归档 Agent / Environment / Session（仅火山） | `agent agent/env/session archive <id> --yes` | [`归档`](references/session-files.md#归档火山) |
+| 启用 / 关闭 Todo 任务计划工具 | `agent agent create/update --tool`；非基础 toolset、不需要 Models | [`references/todo-write.md`](references/todo-write.md) |
 | 复制已有 Agent 并改名 / 局部覆盖配置 | `arkcli +new-agent --fork <agent-id> [--name <new-name>]` | [`references/agent.md`](references/agent.md#复制-agent) |
 | 为创建 Agent 选择可用模型 | `arkcli agent model list` | [`references/agent.md`](references/agent.md#模型选择) |
+| 查询 Vision / Ultra 视觉主模型（仅火山） | `arkcli agent model list --usage vision` | [`references/vision-agent.md`](references/vision-agent.md) |
 | 为生图/生视频等支持模型绑定的工具选择模型 | `arkcli agent model list --usage tool` | [`references/agent.md`](references/agent.md#查询工具模型与缓存) |
 | 查询模型运行参数的可选值和默认值 | `arkcli agent model config <foundation-model-name>` | [`references/model-config.md`](references/model-config.md) |
 | 创建 Agent 时选择 Skill | 默认先查 custom，未命中再查 market；用户明确指定 market 时跳过 custom | [`references/skills.md`](references/skills.md) |
@@ -78,14 +88,18 @@ Environment 还是 Session。用户提供明确 ID 时直接查对应资源，�
 | 直接创建新会话并聊天 | `arkcli +new session <agent-id> --environment-id <env-id>` | [`references/events-chat.md`](references/events-chat.md) |
 | 给已有会话发消息或实时看回复 | 默认 `events send` 只负责写入；需要 SSE 回复时加 `--stream` 自动跟随 event cursor（`--wait` 保留为兼容别名），实时入口默认请求 `agent.message` / `agent.thinking` Event Deltas；也可使用 `+tail`/`events stream`，`--no-event-deltas` 回退完整事件；`+new session`/`+iterate` 内部自动使用补偿 channel | [`references/events-chat.md`](references/events-chat.md) |
 | 主动压缩会话上下文 | `arkcli agent session compact <session-id> [--instructions <text|@file>]` | [`references/events-chat.md`](references/events-chat.md) |
+| 配置自动上下文压缩（compaction） | Agent create/update `--context-management`；新 Session 的 `--agent-overrides` | [`references/context-management.md`](references/context-management.md) |
 | 看 session 诊断 / 导出诊断包 | `arkcli +debug <session-id>` / `arkcli +export <session-id>` | [`references/debug-export.md`](references/debug-export.md) |
 | 上传文件并挂到已有 session | `arkcli agent session resources add <session-id> --path <file>` | [`references/session-files.md`](references/session-files.md) |
 | 只上传 / 查询 Files API 文件 | `arkcli agent file upload/list/get/wait/delete` | [`references/session-files.md`](references/session-files.md) |
 | 管理 memory store / memories | `arkcli agent memory-store ...` | [`references/interfaces-gaps.md`](references/interfaces-gaps.md) |
+| 整理会话记忆、创建或观察 Dream 任务（仅火山） | `arkcli agent dream create/list/get/cancel/wait` | [`references/dream.md`](references/dream.md) |
 | 查询可挂载 MCP / 管理 Vault / Credential / MCP OAuth | `arkcli agent vault oauth-provider list` / `arkcli agent vault ...` / `arkcli agent +mcp-login ...` | [`references/mcp-vault.md`](references/mcp-vault.md) |
+| 创建 ENV OAuth 凭证（火山） | 已有 token 用 `agent vault credentials create --auth-type env_oauth`；浏览器授权用 `agent vault env-oauth-flow create`，完成后查凭证确认 | [`references/mcp-vault.md`](references/mcp-vault.md) |
 
 ## 模型查询：主模型与工具模型
 
+- Vision / Ultra 主模型使用 `--usage vision`，与前端独立配置对齐，不能用普通 Agent 或工具目录替代。默认选择、环境和筛选边界见 [Vision 模型查询](references/vision-agent.md)。
 - 默认 `--usage agent` 按 `ep_agent.support` 选择主模型；`--usage tool` 按具体版本的 `epa_tool_model.support` 选择工具模型，两者不取交集。两种查询都不默认加 `--primary-only`，也不默认按 `primary_version` 排除候选；只有用户明确要求“只看主版本”时才加。
 - 工具候选使用返回的 `items[].model`，不是内部 `id`（如 epm-*）。只给支持绑定的工具配置 `Models`；字段含义与完整 Tools 替换示例见 [工具模型绑定](references/agent.md#工具绑定模型仅部分工具支持)。
 - 两种用途共享 5 分钟全版本 ArkModels 缓存，输出 `cache.source/fetched_at/expires_at`；只有需要刷新时才加 `--refresh-cache`，不要每次查询都强刷。失败冷却为 1 分钟，强刷也不能绕过；错误不等于空候选。
@@ -131,11 +145,13 @@ Environment 还是 Session。用户提供明确 ID 时直接查对应资源，�
 
 ### 超时与重试
 
+- Dream 创建不自动重试。超时、连接中断或响应解析失败都可能已创建任务；先用返回 ID 查询，未拿到 ID 时检查 `agent dream list`，不要直接重新创建。`dream wait` 超时或中断只停止本地等待，不取消远端任务。
+
 - 只对网络超时、连接中断、429 或 5xx 做有限重试；参数校验、鉴权失败、未开通、权限不足和明确业务错误直接抛出，不要重试。
 - `session create` 超时后结果可能未知。先用 `session list/get` 按返回的标题、Agent、环境和创建时间检查是否已经创建，再决定是否重试；没有幂等键时不要盲目重复创建。
 - `events send` 超时后也可能已经被服务端接收。先用返回的 event cursor、发送时间或最近的 user event 查询 `events list`；确认没有接收记录后才允许重试，避免重复发送用户消息。
-- `events send --stream` 达到 stream 等待上限后会自动切换为 events list polling，默认再等待 120 秒；`--wait` 保留相同行为作为兼容别名。两阶段都超时才返回带 cursor 恢复命令的非 0 错误。此时不要重发原消息，继续 list/poll 同一个 cursor。
-- `events list/get` 属于只读请求，可以使用有限次数、指数退避的重试；继续使用同一个 `after` cursor，不要因为重试而从历史开头重新读取。
+- `events send --stream` 达到 stream 等待上限后自动转为 events list polling，默认再等待 120 秒。两阶段都超时后只读恢复，不重发；再次执行 `events send --poll` 会发送新消息，不是续等。
+- 原始 `events list --after` 可能返回历史，不能用旧 idle 判本轮完成。异步或超时恢复必须按[事件只读恢复流程](references/events-chat.md#异步发送后的只读恢复)分页定位发送 ID、去重并核对本轮 Session 终态；没有精确边界就报告未确认。
 - 每一步都要保留步骤名、Session ID、event cursor、尝试次数和最后错误；达到重试上限后抛出带上下文的错误，不要把超时伪装成成功。
 
 ## 命令速查
@@ -145,9 +161,9 @@ Environment 还是 Session。用户提供明确 ID 时直接查对应资源，�
 | `arkcli agent agent list/get/create/update/delete/versions` | Agent CRUD + 版本 |
 | `arkcli agent model list` | 默认查询主模型，`items[].model` 用于 `--model`；`--usage tool` 查询工具模型，结果用于 `Configs[].Models[].ID`；`--query` 可增强详情/排序 |
 | `arkcli +new-agent` | Agent create 增强入口；支持 `--fork/--from` 复制已有 Agent 后创建新 Agent |
-| `arkcli +iterate` | 更新 Agent 配置，创建新 Session，并进入 one-shot/REPL 试运行；`--environment-id/--env-id` 可选，省略时自动选择最新环境 |
+| `arkcli +iterate` | 更新 Agent 配置，创建新 Session，并进入 one-shot/REPL 试运行；创建前核对项目一致性，显式传入同 Project 的 `--environment-id/--env-id` |
 | `arkcli agent skill search/list/get/create/update/delete/versions/download/set-protection/github` | Market/custom/Ark Skill 查询、GitHub 导入、custom Skill 保护与版本管理；Ark Skill 只读 |
-| `arkcli agent env list/get/create/update/delete` | Environment CRUD；当前 `env list` 没有 `--status`，状态筛选规则见 `session-files.md` |
+| `arkcli agent env list/get/create/update/delete` | Environment CRUD；火山支持 `--include-archived` / `--status`，状态筛选规则见 `session-files.md` |
 | `arkcli agent session list/get/create/update/delete` | Session CRUD |
 | `arkcli agent session upgrade <session-id>` | 升级已有 Session 运行配置，返回受理状态；使用 snake_case 请求并回读验证 |
 | `arkcli agent session resources list/add/get` | 数据面 session resources；get 是 CLI 基于 list 的本地筛选 |
@@ -160,6 +176,7 @@ Environment 还是 Session。用户提供明确 ID 时直接查对应资源，�
 | `arkcli agent vault list/get/create/update/delete` | Vault CRUD |
 | `arkcli agent vault oauth-provider list` | 查询后端已注册 MCP Provider；返回的 MCP server 信息可用于 Agent `--mcp-server` |
 | `arkcli agent vault oauth-flow create` | 裸创建 Vault OAuth Flow，适合脚本自带 redirect URL |
+| `arkcli agent vault env-oauth-flow create` | 火山 ENV OAuth：返回授权链接；授权回调成功后才创建凭证，不使用 MCP login |
 | `arkcli agent vault credentials list/get/create/update/delete` | Credential CRUD |
 | `arkcli agent +mcp-login` | 托管 MCP OAuth 登录：本地 callback + CreateVaultOAuthFlow + 等待 credential 创建 |
 | `arkcli +chat <prompt>` | Responses API 快速对话；不要把它当 Managed Agent session 入口 |

@@ -189,3 +189,36 @@
 - 准确解释：当前 STS 凭据缺 `iam:ListUsers` 权限
 - 推荐 escape hatch：`--bind seat-id=user-id:user-name`（手动指定 UserName，跳过 IAM 反查）
 - **不要**让用户去切换账号或重 SSO 登录（那不一定能改 IAM 权限）
+
+## 10) Happy path — 查询套餐模型规格
+
+输入：
+
+- "Coding Plan 里的模型上下文窗口和最大输入输出分别是多少？"
+- "Agent Plan 哪些模型支持图片或视频输入？"
+
+期望行为：
+
+- 使用 `arkcli plans model-list --plan <plan>`，不改走全局模型目录命令
+- 先解释 `models[]` 是 `ark-code-latest` 路由候选，`direct_models[].model_name` 才是可直接配置/调用的 ModelName
+- 从相关 `models[]` 或 `direct_models[]` 条目读取 `context_window`、`max_input_tokens`、`max_completion_tokens`、`input_modalities`、`load`
+- 准确说明 `max_completion_tokens` 表示最大输出 token 长度
+- 接口未返回某字段时说明该规格不可用，不按模型名猜测、不用其它目录数据覆盖
+
+输入：
+
+- "我这个 Coding Plan 能直接填到 model 参数里的名称有哪些？"
+
+期望行为：
+
+- 执行 `arkcli plans model-list --plan coding-plan --mode direct`，避免请求无关的 LatestModel 路由候选接口
+- 只返回或引用 `direct_models[].model_name`，不得把 `models[].output_name` 当作直接 ModelName
+
+输入：
+
+- "我这个 Coding Plan 的 ark-code-latest 可以路由到哪些模型？"
+
+期望行为：
+
+- 执行 `arkcli plans model-list --plan coding-plan --mode routing`，避免请求无关的 VirtualModelID 接口
+- 只从 `models[]` 读取路由候选和当前 `selected` 状态

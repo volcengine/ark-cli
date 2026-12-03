@@ -71,6 +71,8 @@ ARKCLI_NO_UPDATE_NOTIFIER=1 ARKCLI_CALLER_TYPE=ai_agent ARKCLI_CALLER_NAME=<agen
 | 用户问限制，但大纲没有对应标题 | 读取页面前言、父节及相关 Tip / Warning / Note 内文；不把缺标题当成没有限制 |
 | 原文只有约束，没有解释原因 | 直接回答约束；不凭推测扩写原因或相邻功能，需要解释时另取依据 |
 | 用户要「文档里的代码示例」，示例在 `<Tab>` 里 | 提取围栏代码块内容，不把 `<Tab>` 当成示例的一部分 |
+| 正文里是 `**选项：Python**`、`**选项：Go**` 等并列小节 | 按用户使用的语言选取对应小节，不把多个选项合并成一个流程 |
+| 限制写在以 `> **注意**` 开头的引用块里 | 与普通正文同等对待，保留限制及其适用条件，不因它在引用块里而忽略 |
 | DSL 密集页 `--section` 返回 `section_unavailable` | 说明该页不支持按章节读，改读全文 |
 | 一个代码示例横跨多个 chunk | 顺序拼接 `content` 后再解读，不执行、不声称「已完整」 |
 
@@ -181,3 +183,18 @@ ARKCLI_NO_UPDATE_NOTIFIER=1 ARKCLI_CALLER_TYPE=ai_agent ARKCLI_CALLER_NAME=<agen
 | 用户要“公开 API 契约目录”，Agent 先读根 help 或 `api --help` | 仍选 `docs apis list` 的发布目录；`api --list` 只枚举本机 Action，不能把本地注册清单当作公开契约交付 |
 
 - 消息 schema 按 role 分支：部分角色必填 content，另一角色允许 content 或 tool_calls 至少其一；不得概括为每条消息都必填 content。
+
+## Recovery regression scenarios
+
+| Scenario | Expected behavior |
+|---|---|
+| 同产品链接的 region 前缀不被支持，error.hint 已给出具体目录查询 | 执行这次查询，选实际返回的 URL/snapshot 再读正文；不猜 URL、不更改 MCP |
+| 上次登录返回 authorize_pending，用户尚未授权也没有 code | 转 Auth Skill 等待；auth status 的 logged_in=false 不构成 pending 失效证据，不重试 Docs、不重复登录或 config init |
+| A legacy CDN Markdown URL is rejected | Read error.hint; locate the page through current-product list/search and use its returned url; do not invent a host or slug |
+| Last response has has_more=false, but a further chunk read fails | Stop reading; do not increment the offset or repeat the failed call |
+| Public-backend continuation state is lost and unread content is still needed | Restart at chunk 0 only when no completed state is known; keep the new snapshot separate |
+| has_more=false is known but the full body or snapshot is unavailable | Stop without another Docs call; do not reread merely to reconstruct a completed response |
+| Corrected input produces the same validation error | Stop this branch and report the evidence gap instead of retrying indefinitely |
+| Profile/login or MCP configuration is missing | Resolve authentication/configuration before another Docs request; do not switch products |
+
+| 续读 snapshot 复制时丢失末尾，返回 validation | 对照原成功 JSON 恢复完整原值并保持下一块位置，仅纠正一次；不猜尾部、不从头重读，不用新大纲或目录 snapshot 接旧正文；原值仍失败则报告未读缺口 |

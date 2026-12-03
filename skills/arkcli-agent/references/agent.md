@@ -1,5 +1,9 @@
 # Agent
 
+Vision / Ultra 视觉创作类型见 [Vision Agent](vision-agent.md)：有独立的模型来源、开白和工具要求，不沿用普通 Agent 的创建默认值。
+
+`--base-agent` 是基座类型，不是 `agent-...` 资源 ID。create / `+new-agent` 支持此参数；get/list/versions 的 JSON/YAML 保留 `BaseAgent`，table 显示 `base_agent`。`+new-agent --fork` 保留源类型，显式 `--base-agent` 才覆盖；旧响应缺少该字段时不臆造类型。update 和 Session override 不支持切换基座类型。
+
 ## 创建 Agent SOP
 
 用户说“创建一个 XXX agent / 智能体”时按下面链路执行，不要只拼一个 `agent create`。
@@ -26,6 +30,8 @@ arkcli agent vault oauth-provider list --limit 100 --format json
 ```
 
 ## 模型选择
+
+Vision / Ultra 视觉主模型使用 `agent model list --usage vision`，不要套用本节的普通 ArkModels 筛选；规则见 [Vision Agent](vision-agent.md)。
 
 配置模型的 `speed/thinking/reasoning_effort/service_tier` 时，先按[模型参数 metadata](model-config.md)查询目标模型的可选值与默认值；不要把其他模型的选值当作通用枚举。
 
@@ -169,8 +175,8 @@ arkcli +iterate agent-xxx \
   --format json
 ```
 
-- `--environment-id` / `--env-id` 可选；省略时 CLI 使用当前项目最近创建的 Environment。对环境有明确要求时应显式传入。
-- 不要因为用户没有提供环境 ID 就中断或要求补参：真实执行时 CLI 会用 `ListEnvironments` 按 `CreateTime Desc, Limit=1` 自动选择最新环境；只有没有可用环境时，才提示先创建环境或显式传入 `--environment-id`。
+- `--environment-id` / `--env-id` 在 CLI 语法上可选，但 Skill 执行时应按 [Session 项目一致性](session-files.md#session-项目一致性) 先核对 Agent、Environment 与新 Session 的实际 Project，并显式传入环境 ID。
+- 用户未提供环境 ID 时先查询同 Project 候选；不要依赖 `ListEnvironments` 的 `CreateTime Desc, Limit=1` 自动选择，因为 account-wide 上下文可能选到其他项目的环境。候选不明确或没有同项目环境时，再向用户确认。
 - `--diff` 不调用 `ListEnvironments`，会在在线差异预览的 `CreateSession.EnvironmentId` 中显示 `<auto-select-latest-environment>`；这是占位符，不要把它作为真实环境 ID 发送。`+iterate` 不注册 Client Preview `--dry-run`。
 - `--resource`、`--vault-id` / `--vault-ids`、`--tags` 会传给新 session。
 - `--diff` 会先读取当前 Agent，再只预览 `UpdateAgent`、`CreateSession`、chat send/stream 请求，不改远端；它是命令专用的在线 diff，不是零网络 Client Preview。
@@ -261,10 +267,12 @@ arkcli agent agent create \
 ```
 
 - `--tool` 接受 JSON/YAML 单个对象、数组或重复参数；工具字段支持 PascalCase / camelCase / snake_case 别名，如 `InputSchema` / `inputSchema` / `input_schema`。文件/stdin 的完整请求建议按 TOP 字段写 `Tools: [...]`，每项使用上表结构。
-- 所有传入项合成完整 `Tools` 数组并替换原值，不会追加默认工具。需要保留默认工具时，将 `agent_toolset_20260701` 工具集与 custom tool 一起放入数组；更新追加工具前先 get，再提交完整列表。`--tool '[]'` 清空工具。
+- 所有传入项合成完整 `Tools` 数组并替换原值，不会追加默认工具。需要保留默认工具时，将 `agent_toolset_20260916` 工具集与 custom tool 一起放入数组；更新追加工具前先 get，再提交完整列表。`--tool '[]'` 清空工具。
 - 先检查 dry-run 中 `InputSchema` 为对象、`Properties` 内容未被改写，再真实创建并 get 回读。声明工具不是上传可执行实现，CLI 不会自动执行任意自定义函数；工具调用结果通过 [custom tool result 事件](events-chat.md)回传，使用对应的 `custom_tool_use_id`。
 
 ## 工具绑定模型（仅部分工具支持）
+
+仅要求任务计划工具时，改走 [Todo Write](todo-write.md)：它虽属于多模态 toolset，但不需要工具模型查询或 Models；下面的模型绑定流程不适用于 Todo。
 
 创建 Agent 时，只有用户明确要求使用多模态工具（如生图、视频生成），或明确提供这类工具配置，才进入本节查询和配置流程。否则不运行 `agent model list --usage tool`，不添加 `agent_toolset_multimodal_20260825`、`image_generate`、`video_generate` 或其 `Configs[].Models` 参数；不因模型支持图片/视频输入、工具模型有候选或示例包含这些字段而自行添加。未指定工具时继续使用普通默认工具集，不要因此传 `--tool '[]'` 清空它。用户明确给出的配置应保留，不通过此规则静默删除。
 
@@ -293,7 +301,8 @@ arkcli agent model list --usage tool --refresh-cache --format json
 | 参数/输出 | 含义 |
 | --- | --- |
 | `--usage agent` | 默认用途：Agent 主模型，按版本级 `ep_agent.support` 筛选，保持原有行为。 |
-| `--usage tool` | 工具模型，按版本级 `epa_tool_model.support` 筛选，不要求同时支持 `ep_agent.support`。其他 usage 值不支持。 |
+| `--usage tool` | 工具模型，按版本级 `epa_tool_model.support` 筛选，不要求同时支持 `ep_agent.support`。 |
+| `--usage vision` | 仅火山：读取前端 Vision 独立目录，不走 ArkModels，不使用下述缓存或 query/primary-only/include-all；详见 [Vision Agent](vision-agent.md)。 |
 | `--include-all` | 跳过所选用途的支持性过滤，用于排障；结果不都是可选模型。 |
 | `--primary-only` | 在完整缓存上本地只保留服务端标记为主版本的条目；主模型和工具模型查询都默认不加，只有用户明确要求主版本时使用，以免漏掉支持对应用途的非主版本。 |
 | `--name` | 本地按 `name` 或带版本的 `model` 做不区分大小写的子串匹配。 |
@@ -327,11 +336,23 @@ Configs:
 
 ## 默认 Agent 工具
 
+火山新建默认使用 `agent_toolset_20260916`；BytePlus 默认仍为 `agent_toolset_20260701`。仅新建且没有显式 Tools 时注入，update / fork / Session override / upgrade 不自动改旧版本。
+
+用户明确要求升级旧普通工具集时，先 get 完整 `Tools`，只将匹配 `agent_toolset_20260701` 的条目 Type、Name 改为 `agent_toolset_20260916`，保留 Configs、DefaultConfig、权限、Models 及其他工具条目，再用 `--tool '<完整 JSON 数组>'` 提交，或放入更新请求文件的 `Tools` 字段并用 `--file`。显式旧版本和 `--tool '[]'` 原样处理，不给未知版本增加 CLI 白名单。
+
+提示词增强是可选工具集，不默认开启，也不推断支持 Models 绑定：
+
+```json
+{"Type":"agent_toolset_prompt_enhance_20260916","Name":"agent_toolset_prompt_enhance_20260916","Configs":[{"Name":"optimize_image_prompt","Enabled":true}]}
+```
+
+它根据提示词和参考图片优化生图提示词。将该条目加入用户需要保留的完整 Tools 数组后提交；只传该条目会替换其他工具。多模态工具集仍为 `agent_toolset_multimodal_20260825`，不因为升级普通 Toolset 自动开启多模态。
+
 创建 Agent 时，如果用户没有显式传 `--tool`，且请求体里没有 `Tools`，CLI 调 CreateAgent 时自动传入默认 `Tools` 数组：
 
 ```yaml
-Type: agent_toolset_20260701
-Name: agent_toolset_20260701
+Type: agent_toolset_20260916
+Name: agent_toolset_20260916
 Configs:
   - Name: bash
     Enabled: true
@@ -364,7 +385,7 @@ DefaultConfig:
 
 - 用户明确传 `--tool '[]'` 表示关闭默认工具，必须尊重。
 - 用户显式传任意 `--tool` 时，传入值就是完整 `Tools` 数组，CLI 不追加/合并默认工具。
-- 需要 `advisor` 且保留默认工具时，必须显式传完整数组，例如 `--tool '[{Type: agent_toolset_20260701, Name: agent_toolset_20260701}, {Type: evolution, Configs: [{Name: advisor, Enabled: true}]}]'`。
+- 需要 `advisor` 且保留默认工具时，必须显式传完整数组，例如 `--tool '[{Type: agent_toolset_20260916, Name: agent_toolset_20260916}, {Type: evolution, Configs: [{Name: advisor, Enabled: true}]}]'`。
 - 不要重复手写默认工具，除非用户要调整权限或显式关闭。
 
 ### 修改默认工具权限
@@ -385,8 +406,8 @@ arkcli agent agent create \
   --system "You are a data analysis agent. Help users inspect datasets, reason about metrics, write analysis code, and summarize findings clearly." \
   --skill '{type: skill_hub, skill_id: skill-xxx, version: "1.0.0"}' \
   --tool '[{
-    Type: agent_toolset_20260701,
-    Name: agent_toolset_20260701,
+    Type: agent_toolset_20260916,
+    Name: agent_toolset_20260916,
     DefaultConfig: {Enabled: true, PermissionPolicy: {Type: always_allow}},
     Configs: [
       {Name: bash, Enabled: true, PermissionPolicy: {Type: always_allow}},
@@ -402,7 +423,50 @@ arkcli agent agent create \
   --format json
 ```
 
-如果用户要求多个工具不同策略，同样在这一个完整 `agent_toolset_20260701` 的 `Configs` 里同时改，不要拆成多个 `agent_toolset`。
+如果用户要求多个工具不同策略，同样在这一个完整 `agent_toolset_20260916` 的 `Configs` 里同时改，不要拆成多个 `agent_toolset`。
+
+## Multiagent 配置
+
+本节新协议仅用于支持该功能的火山后端；BytePlus 不据此宣称已支持。
+新协议还有账号/项目级特性门禁。返回 `MultiagentNotEnabled` 时停止并说明当前 scope 未开放，不能用 MA 服务开通、切账号或自动降级成 coordinator 来绕过；`MultiagentPolicyUnavailable` 表示策略查询暂不可用，不等于未开白。更新时即使只改其他字段，只要最终配置仍保留新协议，也可能触发该门禁。
+创建与更新共用 `--multiagent '<JSON/YAML 对象>'` 或 `--multiagent @./multiagent.json`，完整请求文件使用 `Multiagent`。
+先读现有配置，不自动把旧 `coordinator` / `Agents` 转换成新协议。
+
+```json
+{
+  "Type": "multiagent_20261001",
+  "Subagents": {
+    "Type": "enabled",
+    "InlineAgents": {"Type": "enabled"},
+    "PredefinedAgents": [
+      {"Type": "self"},
+      {"Type": "agent", "Id": "<已确认的-agent-id>", "Version": 1}
+    ]
+  }
+}
+```
+
+| 字段 | 含义与处理 |
+| --- | --- |
+| `Type` | 新协议 `multiagent_20261001`；旧协议值及 `Agents` 保持原样，不自动迁移 |
+| `Subagents.Type` | `enabled` / `disabled`，是否允许子 Agent 能力 |
+| `Subagents.InlineAgents.Type` | `enabled` / `disabled`，是否允许运行中动态定义子 Agent |
+| `Subagents.PredefinedAgents` | 用户选定的完整 Agent 引用数组；`Type=agent` 使用真实 `Id` 和已确认版本；`Type=self` 表示复用自身，不是新建资源 |
+| `Agents` | 旧协议字段，不能用它替代新协议的 `Subagents.PredefinedAgents` |
+
+省略、`null`、`[]` 不互换：更新省略 `Multiagent` 保留配置；显式 `--multiagent null` 向后端发送清除意图；`PredefinedAgents: []` 是显式空列表。嵌套字段省略与 `null` 原样传递，由后端执行当前版本的 patch 语义，不能一概解释成“合并”或“保留”。仅改模型时不要添加 `Multiagent: null`。
+
+Session 的一次性覆盖写在 `--agent-overrides` 的 `Multiagent` 中，不修改原 Agent：
+
+```bash
+ARKCLI_NO_UPDATE_NOTIFIER=1 ARKCLI_CALLER_TYPE=ai_agent ARKCLI_CALLER_NAME=codex ARKCLI_SKILL_NAME=arkcli-agent arkcli agent session create --agent-id <agent-id> --environment-id <env-id> --agent-overrides @./agent-overrides.json --format json
+```
+
+文件形如 `{"Multiagent":{"Type":"multiagent_20261001","Subagents":{"Type":"enabled","InlineAgents":{"Type":"enabled"},"PredefinedAgents":[]}}}`。引用的权限、循环依赖、模型兼容性由后端验证，CLI 不另做白名单拦截。创建/更新后必须 get 回读，配置保存成功不等于实际委派成功。
+
+运行时用已有 `session threads list/get` 和 `session events list/stream` 观察线程及任务事件，保留服务端的新字段。没有独立的 thread create/archive 命令。普通消息发给主线程；不要把面向整个 Session 的用户消息伪造成子线程输入。工具结果使用真实 `custom_tool_use_id`，服务端决定 owner；只有从事件确认归属时才传 `session_thread_id`，不要默认填主线程。
+
+等待整个 Session 时，子线程 idle/failed 不表示整个任务结束；显式按线程等待才使用该线程终态。需要人工审批时先处理审批，不宣称任务成功。中断线程与归档资源不同，不因一次子线程失败自动中断所有线程。
 
 ## 示例
 

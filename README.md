@@ -10,9 +10,7 @@
 
 火山方舟模型、生成、多模态理解、Plan、精调、部署、用量、账单和诊断能力，都可以通过 Ark CLI + Skills 交给 Claude Code、OpenCode、Codex 等本地 Agent 调用。
 
-```shell
-npm i -g @volcengine/ark-cli@latest
-```
+[安装并在当前终端生效](#安装与初始化)。
 
 </div>
 
@@ -53,18 +51,56 @@ Ark CLI 不是让你记住更多命令，而是把火山方舟 MaaS 平台能力
 
 ## 安装与初始化
 
+下面是一条 Zsh 安装命令，包含安装、入口验证和当前终端生效。Bash 将
+`--activate-shell zsh` 换成 `--activate-shell bash`。不同产品使用独立 prefix，避免同名入口冲突：
+
 ```shell
-# 1. 安装 CLI
-npm i -g @volcengine/ark-cli@latest
+{
+  _arkcli_script=$(curl -fsS 'https://lf3-static.bytednsdoc.com/obj/eden-cn/psjryh/ljhwZthlaukjlkulzlp/prod/install.sh') &&
+  _arkcli_activation=$(printf '%s\n' "$_arkcli_script" | sh -s -- \
+    --activate-shell zsh --install-npm @volcengine/ark-cli@latest) &&
+  eval "$_arkcli_activation"
+}
+```
+
+PowerShell 使用：
+
+```powershell
+& {
+  $saved = $env:ARKCLI_INSTALL_NPM
+  try {
+    $env:ARKCLI_INSTALL_NPM = '@volcengine/ark-cli@latest'
+    Invoke-Expression ((Invoke-WebRequest -UseBasicParsing 'https://lf3-static.bytednsdoc.com/obj/eden-cn/psjryh/ljhwZthlaukjlkulzlp/prod/install.ps1').Content)
+  } finally { $env:ARKCLI_INSTALL_NPM = $saved }
+}
+```
+
+可指定旧版本降级，包括没有入口激活命令的历史包。安装器保留或下载经过校验的临时当前程序激活旧目标；新包可直接激活，兼容禁用 lifecycle scripts。临时程序完成后清理，运行中的 helper/exp 继续到退出。可通过 ARKCLI_NPM_PREFIX 和 ARKCLI_NPM_REGISTRY 指定 prefix 与 registry。
+
+安装流程通过受管入口选择真实产品二进制。当前终端下一条 `arkcli` 和加载配置的
+新终端使用这个入口；用户自定义 alias/function 保留。原样 `npm i -g ...` 仍可安装，
+任意混装后的当前父终端切换由上面的完整安装命令负责。
+
+安装后确认入口并初始化：
+
+```shell
 arkcli --version
 
-# 2. 登录火山方舟
+# 登录火山方舟
 arkcli auth login volc-sso
 arkcli auth status
 
-# 3. 同步 Ark Skills 到本地 Agent
+# 同步 Ark Skills 到本地 Agent
 arkcli +connect
 ```
+
+如只需 CLI，可在本次安装时跳过 Skills 下载和自动安装：
+
+```shell
+ARKCLI_SKIP_SKILLS=1 npm i -g @volcengine/ark-cli@latest
+```
+
+该环境变量统一适用于所有产品的内外网 npm 安装，只有值为 `1` 时生效；默认行为不变。CLI 二进制仍正常下载、校验、安装和初始化，包内已有的 Skills 内容不会被移除。开关不保存配置、不删除已有 Skills，之后仍可手动运行 `arkcli +connect`。`ARKCLI_SKIP_POSTINSTALL=1` 会跳过整个安装钩子，不能用于只跳过 Skills。
 
 无浏览器环境，例如远程开发机、CI 或 Agent 沙箱：
 
