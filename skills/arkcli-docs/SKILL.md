@@ -1,7 +1,7 @@
 ---
 name: arkcli-docs
 version: 2.0.0
-description: 查阅方舟官方文档，整理豆包模型接入教程、调用指南并输出文档或附件；用户没说“官方”或没给链接也适用。承接 ark.volcengine.com URL、/docs/ 路径、API 契约与必填字段，以及 CC Switch 等客户端的方舟图形配置说明，官方网页读取失败时可用。不用于账号资源查询、CLI 帮助、纯格式转换或付费模型代写。
+description: 查阅方舟官方文档，整理豆包模型接入教程、调用指南并输出文档或附件，以及 Managed Agents（MA）的概念、API 语义、文件与沙箱限制、Fork 和错误码说明；用户没说“官方”或没给链接也适用。承接 ark.volcengine.com URL、/docs/ 路径、API 契约与必填字段，以及 CC Switch 等客户端的方舟图形配置说明，官方网页读取失败时可用。不用于账号资源查询、CLI 帮助、纯格式转换或付费模型代写。
 metadata:
   requires:
     bins: ["arkcli"]
@@ -43,6 +43,42 @@ metadata:
 
 给定官方文档 URL 就直接读取，包括“读这篇”“总结链接”“查某节”；不先做通用搜索。
 WebFetch 失败不代表正文不可用，同一个 URL 可交给 `docs get` 的公共文档链路。
+
+## Managed Agents 查询规则
+
+“MA 怎么创建 Session”“文件怎么挂载或下载”“沙箱有什么限制”“Fork 会保留什么”
+等产品知识问题，即使没说“官方文档”，也由本 Skill 核实。MA 是 Managed Agents，
+不能把 Agent Plan、Responses API、普通模型 Files 或第三方 Agent 框架当成同一产品。
+已有完整正文依据可直接复用；不为了概念说明列账号资源、创建 Session 或发送 Agent 任务。
+
+1. 用户给了官方 URL / `/docs/` 路径就直接 `docs get`。没有路径时，搜索词保留具体
+   对象与动作，并补 `Managed Agents` 上下文，例如 `Managed Agents Session 创建`、
+   `Managed Agents 文件 上传 挂载`、`Managed Agents 产物 下载`、
+   `Managed Agents 云沙箱 限制`、`Managed Agents Session Fork`。
+   原始错误码保持原样；剔除 Key、签名 URL 和无助于检索的账号资源 ID。
+2. 从结果的标题、面包屑与正文确认 MA 归属及适用范围。优先读取 Managed Agents
+   栏目；面包屑缺失时以正文核实，不能仅凭高分或包含“Agent”接受跨产品结果。
+   当前没有 `--domain ma` / `--category` 过滤参数，不构造这些 flag。
+3. 公共后端 search 失败或零命中，先按 `hint` / `next_action` 做原词目录降级；
+   长问题子串匹配仍为空时，用 `docs list --query "Managed Agents" --limit 20`
+   定位栏目，再从真实标题、描述和路径选文档。需要下一页时保留 query、snapshot、
+   next_offset；只读过部分目录就说明范围。`InvalidActionOrVersion` 后不换词重试 search。
+   MCP 仍按现有契约用普通 list，不能附加 query 或 snapshot；不自动更换后端。
+4. 搜索片段只定位正文。读取回答所需章节与父节前提、Tip/Warning；按返回状态续读，
+   引用同次 get 的标题与 `url`（保留锚点）。读不到正文时报告缺口，不能依据 snippet
+   下结论，也不能把“未找到说明”写成“不支持”。
+5. 精确必填字段、默认值与对象层级按已读正文或 `docs apis list/spec` 核实；
+   目录未列出 MA schema 时说明缺口，不从 SDK 示例或相邻服务拼请求契约。
+   云沙箱规则不外推到 self-hosted；Session Fork 与复制 Agent 分开。
+   产物文件列表不等于整个工作区；下载命令是否存在以 MA Skill/help 为准。
+6. “这个错误码是什么意思”可查文档；“我的 sesn-* 为什么失败/卡住”回到
+   [`arkcli-agent`](../arkcli-agent/SKILL.md) 的只读 Session/events/诊断流程，保留原始
+   error 与 RequestId。文档仅补充解释，不证明当前账号权限或具体故障根因。
+   用户接着要求真实创建、挂载、Fork 或下载时也交回 MA，沿原授权范围执行。
+
+使用当前产品的文档来源；某产品缺少页面时如实报告，不改域名、target 或 Profile
+借用其他产品的能力声明。验收矩阵见 [MA 查询验收](references/evals.md#managed-agents-查询验收)。
+
 
 ## 回答前核对
 

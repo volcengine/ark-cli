@@ -19,7 +19,7 @@ arkcli plans model-list
 # 看 Agent Plan 个人版模型
 arkcli plans model-list --plan agent-plan
 
-# 看 Coding Plan 团队版模型
+# 看存量 Coding Plan 团队版模型（仅白名单）
 arkcli plans model-list --plan coding-plan-team
 
 # 只查可以直接配置/调用的 ModelName（只请求 VirtualModelID）
@@ -34,13 +34,19 @@ arkcli plans model-list --plan coding-plan --mode routing
 | 参数 | 必填 | 类型 | 说明 |
 |------|------|------|------|
 | `--plan` | 否 | string | `agent-plan` / `coding-plan` / `agent-plan-team` / `coding-plan-team`；省略时自动识别当前身份唯一持有的有效套餐，持有多个时要求显式指定 |
+| `--type` | 否 | string | 共享包传 `agent-plan-team-shared-pool`，且必须与 `--plan agent-plan-team` 搭配 |
+| `--project-name` | 否 | string | 共享包所属 Project；默认 `default`，通常无需传入 |
 | `--mode` | 否 | string | `all` / `direct` / `routing`，默认 `all`；`direct` 只请求直接 ModelName，`routing` 只请求智能路由候选 |
 
-只有 `--plan` 一个业务筛选参数，不接受 `--type` / `--tier` / `--product` / `--edition`。套餐模型目录按 plan 查询，不按购买档位查询；同一家族的档位共享模型目录，价格、配额与其他权益另查 [buy](arkcli-plans-buy.md) 和 [pricing](../../arkcli-pricing/SKILL.md)，不能把“模型列出来了”推导为某个档位已获全部权益。
+除共享包的 `--type` 外，不接受 `--tier` / `--product` / `--edition`。套餐模型目录按 plan 查询，不按购买档位查询；同一家族的档位共享模型目录，价格、配额与其他权益另查 [buy](arkcli-plans-buy.md) 和 [pricing](../../arkcli-pricing/SKILL.md)，不能把“模型列出来了”推导为某个档位已获全部权益。
+
+`coding-plan-team` 仅用于存量/白名单客户；Volc 已停止 CLI 购买和续费。
 
 例如 `arkcli plans model-list --plan coding-plan --type pro` 会报未知 flag；应使用 `arkcli plans model-list --plan coding-plan`。需要 vendor、模态或基础模型版本元信息时，把返回的 `model_id`（不是友好展示名 `model_name`）交给 [models get](../../arkcli-models/references/arkcli-models-get.md)，不要从名字推断。
 
-未传 `--plan` 时，CLI 会查询当前身份实际持有的四类套餐。只有一个有效个人订阅或 Running 团队席位时自动使用其 `Edition + BizInfo`；存在多个有效套餐时不按顺序猜选，而是报出候选并要求重新传 `--plan`。任一套餐状态查询失败时也不会根据不完整结果自动选择。
+未传 `--plan` 时，CLI 会查询当前身份实际持有的全部套餐（含共享包）。只有一个有效套餐或 Running 团队席位时自动使用其 `Edition + BizInfo`；存在多个有效套餐时不按顺序猜选，而是报出候选并要求重新传 `--plan`。任一套餐状态查询失败时也不会根据不完整结果自动选择。
+
+Agent Plan Team 共享包使用 `--plan agent-plan-team --type agent-plan-team-shared-pool`，请求固定为 `Edition=enterprise` / `BizInfo=shared`。共享包是 team 下的类型，不是独立 plan，也没有 tier；仅企业管理员可查，非管理员在本地返回 `access_denied`，默认使用 `default` Project。共享包一期的 `plans model-apply` 不支持控制面路由写入。
 
 ## 返回值
 
@@ -107,6 +113,7 @@ arkcli plans model-list --plan coding-plan --mode routing
 - 个人版与团队版的 ark-code-latest 当前选择来源不同：
   - 个人版：服务端按订阅维度返回模型清单 + Enabled flag
   - 团队版：从用户席位 `ExtraConfig.ArkCodeLatestMappingModelID` 字段读
+- 共享包：从 `BizInfo=shared` 的影子席位读取当前路由目标；无影子席位权限时不阻塞只读模型清单
 - 不要把路由候选与直接 ModelName 混用：切换 `ark-code-latest` 只看 `models[]`；直接配置/调用只看 `direct_models[].model_name`。
 - 模型规格直接来自套餐模型接口的 `ModelCapability`；缺失字段会省略，不能按模型名猜测或用其它目录数据覆盖
 - 数据是订阅期内允许调用的模型，不等同于全局可调用模型；试用模型用 [`../arkcli-models/`](../../arkcli-models/SKILL.md)

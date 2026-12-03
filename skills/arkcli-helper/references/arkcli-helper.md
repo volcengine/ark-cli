@@ -1,5 +1,18 @@
 # arkcli helper —— 详细参考
 
+Claude Code 统一使用 `claude-code --claude-profile cli|desktop|all`；configure/status 默认 cli，reset 必须显式选择客户端；原生配置、ModelList 和状态判断见 [Desktop 参考](claude-code-desktop.md)。
+## 配置归属与撤销
+
+Claude Code、Codex、DSH 的 `configured` 表示 ArkCLI 写入记录与当前受管连接匹配，不是只检测配置文件存在、URL、Key 或 `arkcli-*` provider 名称，也不证明客户端已加载或推理成功。MCP 安装状态单独显示，不代表模型已配置。
+
+- Claude CLI 使用现有 picker sidecar 的 `managed_by=arkcli` 和连接指纹；Desktop 使用独立准备记录。
+- Codex 内置配置在所选 `config.toml` / `<profile>.config.toml` 旁写 `.arkcli.json`，记录专属标识、连接 SHA-256 和写入前后快照；核对当前选中的 provider、model、provider 字段和 catalog 路径。global 与命名 profile 分开记录和 reset。
+- DSH 内置配置在 `settings.yaml.arkcli.json` 记录同样证据，核对默认模型、provider 和 `.credentials.yaml` 中实际引用的 Key。内置 model/provider 仍是 home 共享层；`--dsh-config-scope` 仅选择内置 MCP patch 的范围，不应将其描述成内置模型完全隔离。
+- 无记录的旧配置仍可被客户端使用，但不会自动认领；显式重新 configure 才生成记录。改连接字段后显示未匹配；改无关主题、注释等不影响识别。读取错误显示未知，不写文件。
+
+Codex/DSH 新内置记录使用与 custom 相同的三方撤销规则：比较写入前、写入后、当前值，恢复仍属于本次写入的字段，保留后改字段和其他 scope。reset 后留下不含凭证的空记录，阻止重复 reset 把保留的用户修改当成旧版配置删除；重新 configure 可再次使用。旧版无记录的显式 reset 保留既有迁移清理规则。完整记录含恢复所需凭证，权限为 `0600`，不能上传或作为普通日志展示。标识与摘要是本机管理证据，不是不可伪造的签名，也不用于鉴权。
+
+
 ## `--dry-run` 边界
 
 `arkcli helper` 整个命令域不注册 `--dry-run`。这些命令负责 TTY
@@ -10,7 +23,7 @@
 ## 三方渠道订单首用签署
 
 抖店/移动商城等三方渠道购买的个人版 plan，在 `arkcli helper` / `helper configure`
-配置前会被数据协议签署闸门拦截——TTY 下走一屏式交互签署（数字键打开协议 · Space 勾选 · Enter 继续 · Esc 退出），
+配置前会被数据协议签署闸门拦截——TTY 下走一屏式交互签署（数字键打开协议 · Space 勾选 · Enter 继续 · Esc 返回上一步 · Ctrl+C 退出），
 非 TTY 硬拒 `plan_agreement_required`（`--yes` 不放行，逃生 env
 `ARKCLI_ALLOW_HEADLESS_PLAN_AGREEMENT=1`）。详见
 [`../../arkcli-plans/references/arkcli-plans-agreement-signing.md`](../../arkcli-plans/references/arkcli-plans-agreement-signing.md)。
@@ -131,7 +144,7 @@ openviking-dataplane 的 `Authorization: Bearer <key>` 绑定到具体 OpenVikin
 ```
 ✓ 已为 claude-code 注入 MCP → [mcp-server-askecho-search-infinity dataPro-search openviking-dataplane openviking-controlplane]  (plan: agent-plan_cn-beijing)
 ✓ claude-code 原生 WebSearch 已关闭（项目级）→ /repo/.claude/settings.json
-快捷恢复：arkcli helper reset claude-code（同时移除 ArkCLI 写入的模型/provider/MCP 配置）
+快捷恢复：arkcli helper reset claude-code --claude-profile cli（同时移除 ArkCLI 写入的模型/provider/MCP 配置）
 提示:Claude Code 需重启后才会加载新注入的 MCP。
 ```
 
@@ -141,7 +154,7 @@ openviking-dataplane 的 `Authorization: Bearer <key>` 绑定到具体 OpenVikin
 团队版 Agent Plan 不含 OpenViking,已跳过数据面/控制面两台 MCP。
 ✓ 已为 claude-code 注入 MCP → [mcp-server-askecho-search-infinity dataPro-search]  (plan: agent-plan-team_cn-beijing_team)
 ✓ claude-code 原生 WebSearch 已关闭（项目级）→ /repo/.claude/settings.json
-快捷恢复：arkcli helper reset claude-code（同时移除 ArkCLI 写入的模型/provider/MCP 配置）
+快捷恢复：arkcli helper reset claude-code --claude-profile cli（同时移除 ArkCLI 写入的模型/provider/MCP 配置）
 提示:Claude Code 需重启后才会加载新注入的 MCP。
 ```
 
@@ -217,6 +230,10 @@ ZCode 主进程、重新打开并新建会话；只切换模型或继续使用�
 
 ```bash
 arkcli helper status <harness>
+arkcli helper status codex --codex-profile arkcli
+arkcli helper status codex --codex-config-scope global
+arkcli helper status deepseek-harness --dsh-profile default
+arkcli helper status deepseek-harness --dsh-config-scope home
 ```
 
 人类可读输出是一行表格（`HARNESS / INSTALLED / CONFIGURED / MODEL / MCP / SEARCH /
@@ -231,6 +248,7 @@ SETTINGS`）。`--format json` 返回稳定字段：
 | `configured` | 是否检测到 ArkCLI 托管的配置标记（model/provider 或 MCP） |
 | `supports_model` / `supports_mcp` | 当前**编译产品**与 harness 共同决定的能力 |
 | `native_search_supported` | harness 是否具备 ArkCLI 可管理的原生搜索关闭能力 |
+| `config_scope` / `profile_name` | 仅显式选择 Codex / DSH 配置范围时返回；Codex 为 `profile|global`，DSH 为 `profile|home`。profile 名分别是 `--codex-profile` / `--dsh-profile` |
 | `settings_path` / `mcp_path` | 主配置与 MCP 配置落点；不适用时为空 |
 | `files[]` | `path` / `exists` / `mode`（四位八进制）/ `size`；始终返回数组 |
 | `mcp_servers[]` | ArkCLI 内置 MCP server 状态对象数组：`name` / `transport` / `installed` / `key_state`（`real`/`placeholder`/`absent`）；`supports_mcp=false` 时为空数组 |
@@ -239,6 +257,14 @@ SETTINGS`）。`--format json` 返回稳定字段：
 边界：
 
 - `configured=false` 只表示没有 ArkCLI 托管标记，不表示 Agent 不能工作。
+- Codex / DSH 不带范围 flag 时保持历史聚合状态；要查某个 profile 必须显式传
+  `--codex-profile` 或 `--dsh-profile`。Codex 的 `--codex-profile` 隐含
+  `--codex-config-scope profile`；DSH 的 `--dsh-profile` 隐含
+  `--dsh-config-scope profile`。不匹配 harness 的范围 flag 一律 fail-fast。
+- DSH 的 model/provider 配置可能在 home 层共享，也可能由 profile 层
+  `cordis.patch.yml` 注入。`--dsh-config-scope profile` 会把 `mcp_path` 指向该
+  profile 的 patch，并在该 patch 中发现 ArkCLI 托管 provider 或 MCP 时报
+  `configured=true`。
 - `installed=false && installed_known=true` 才能提示“未安装”；`installed_known=false`
   时必须提示“无法自动判定”。
 - `files[].mode` 用于发现 `0644` 等过宽权限；凭证文件预期为 `0600`。
@@ -296,11 +322,11 @@ SETTINGS`）。`--format json` 返回稳定字段：
 | DSH 提示检测到旧版配置或 flat credentials | 旧版 ArkCLI 写入格式与当前 DSH provider / credentials 契约不兼容；flat key 可能单独存在，也可能残留在 version 1 文档顶层 | 先运行 `arkcli helper reset deepseek-harness`，再重新执行 `configure`；不要手工删除 `apiKeyEnv` |
 | ZCode 调用 `glm-5.2` 等模型时报 `InvalidParameter` / token 上限 400 | 旧配置把 ArkModels 的 `131072` 等二进制近似值直接作为 `limit.output` 发给十进制网关 | 升级 ArkCLI 后重跑 `helper configure zcode` 并重启 ZCode；确认 `limit.output=128000`，但保留权威 `limit.context` |
 
-DSH model/provider 写入还遵循以下 ownership 规则：`settings.yaml` 使用独立的 `llm-pi-ai.providers.arkcli-<planType>`，凭据使用 `.credentials.yaml` version 1 文档的 `refs.ARKCLI_<PLAN>_API_KEY`，让 DSH credentials service 能按 provider 的 `apiKeyEnv` 解析。两个文件按一个可回滚事务更新。检测到纯 flat credentials、version 1 文档顶层残留的 legacy credential key，或 `llm-deepseek` 同时具有 `apiKeyEnv: DEEPSEEK_API_KEY` 与精确 Ark 数据面 HTTPS URL 的旧 ArkCLI 指纹时，`configure` fail-fast，不做隐式迁移，并明确要求先运行 `arkcli helper reset deepseek-harness`；该 reset 兼容读取旧格式并清理旧 ArkCLI 内容。不要把自定义 `apiKeyEnv` 当成 ArkCLI ownership。`helper reset deepseek-harness` 仅移除 fingerprint 仍完整匹配的 provider、对应凭据以及仍指向该 provider 的 `agent-default-model`。
+DSH model/provider 写入还遵循以下 ownership 规则：`settings.yaml` 使用独立的 `llm-pi-ai.providers.arkcli-<planType>`，凭据使用 `.credentials.yaml` version 1 文档的 `refs.ARKCLI_<PLAN>_API_KEY`，让 DSH credentials service 能按 provider 的 `apiKeyEnv` 解析。两个文件按一个可回滚事务更新。检测到纯 flat credentials、version 1 文档顶层残留的 legacy credential key，或 `llm-deepseek` 同时具有 `apiKeyEnv: DEEPSEEK_API_KEY` 与精确 Ark 数据面 HTTPS URL 的旧 ArkCLI 指纹时，`configure` fail-fast，不做隐式迁移，并明确要求先运行 `arkcli helper reset deepseek-harness`；该 reset 兼容读取旧格式并清理旧 ArkCLI 内容。不要把自定义 `apiKeyEnv` 当成 ArkCLI ownership。有新写入记录时 reset 按上述三方撤销规则处理；无记录的旧版迁移仍按保留 provider 身份及精确旧格式清理。
 
 ## Platform Endpoint 配置
 
-Platform profile 不使用 Plan 模型列表，而是从本人创建的 Endpoint 中选择（Root 账户无子用户身份，改为列当前 project 下全部符合条件的 Endpoint）。只允许 `Running` 且模型明确为文本输出的 Endpoint；VLM 可用，生图/生视频/生 3D/音频/Embedding/未知模型均拒绝。
+Platform profile 不使用 Plan 模型列表，而是沿用 profile 的具体项目或账号全部资源范围，从预置、本人创建或全部可见接入点中选择，列表顶部常驻搜索框按接入点名称、ID 或模型服务名称搜索（已加载项本地 fuzzy 即时过滤，停顿后服务端 fuzzy 补全），个人 EP 拉全本人匹配项，预置和所有 EP 每批最多拉取 100 条、滚动到列表末尾自动加载下一批，Esc 直接返回上一步、Ctrl+U 清空搜索。只允许 `Running` 且基础模型原始 `FoundationModelTag.Domains` 精确包含 `LLM` 或 `Router` 的 Endpoint。多模态文本输出模型在该分类中属于 `LLM`；`FilterDomains`、`FilterTaskTypes`、`TaskTypes`、`CustomizedTags` 不参与判断。Domains 缺失或不含上述枚举时拒绝。
 
 ```bash
 arkcli helper configure codex \
@@ -309,8 +335,8 @@ arkcli helper configure codex \
 ```
 
 - Platform 下不能传 `--model`，也不能使用 `--with-mcp`、`--with-supabase` 或 `--with-routing`。
-- 没有自己创建的 Endpoint 时，交互向导会打开 `https://ark.volcengine.com/region:cn-beijing/endpoint/create?agentMode=close`，用户创建后选“刷新列表”。
-- Endpoint ID 写入 Agent 配置的 `model`；base URL 使用 `https://ark.<region>.volces.com/api/v3`。context window、max completion tokens、输入/输出模态通过 Endpoint 绑定的基础模型名，复用 Plan 当前的 ArkModels `LookupModelMeta → enrichModelMeta` 管道（ArkModels 权威数据优先；查不到或字段为零时用内置 Plan 模型能力表兜底，仍未知才省略扩展字段并在 helper configure 输出中提示）。
+- 个人 EP 的首屏和搜索均按当前用户的创建者标签过滤。查找其他成员的自建接入点请选「所有 EP」。配置预置接入点时，`--endpoint` 接受管理 ID 或 ModelId，Agent 实际使用 ModelId。
+- Endpoint ID 写入 Agent 配置的 `model`；base URL 使用 `https://ark.<region>.volces.com/api/v3`。context window、max completion tokens、输入/输出模态通过 Endpoint 绑定的基础模型名，复用 Plan 当前的 ArkModels `LookupModelMeta → enrichModelMeta` 管道（ArkModels 权威数据优先；查不到或字段为零时用内置 Plan 模型能力表兜底，仍未知时按纯文本 `text` 补齐，不再省略模态字段）。
 - Hermes Agent 使用 `volcengine-platform` provider，把 Endpoint ID 写入 `model.default` 和 provider 模型列表，并写入上述 OpenAI-compatible base URL。Hermes 仅支持 model/provider，不支持 MCP 注入。
 - Pi 把 Endpoint ID 作为 model 写入 `~/.pi/agent/models.json` 的 plan provider（`api: openai-completions` + 上述 base URL），并把 `~/.pi/agent/settings.json` 的 `defaultProvider` / `defaultModel` 指过去。Pi 仅支持 model/provider，不支持 MCP 注入。
 - Platform 元数据接入不修改 Agent Plan / Coding Plan 的模型列表、默认模型、富化结果或失败退化语义。Chat/Responses 的具体调用方式继续由 Agent 当前 harness 行为决定。
@@ -353,7 +379,7 @@ arkcli helper configure codex \
 
 - `本次配置` 是用户操作意图，不是当前状态：`[✓]` 下一步重新配置，`[ ]` 本次不处理，`[-]` 没有本地适配器或当前 Agent/Plan 不支持。已配置能力仍可勾选并强制重跑。
 - 默认勾选全部可配置能力；用户可以逐项取消。“进入配置”要求至少一项，也可显式“跳过能力配置”。逐项配置页保留套餐抵扣/超额后付费的显式确认，不因默认勾选而自动开启计费开关。
-- 豆包搜索逐项配置先写搜索 MCP，再用持续 Spinner 安装 `byted-web-search` Skill。下载过慢时，真人按 `Ctrl+C` 只取消这次 Skill 下载：保留已经写好的搜索 MCP，跳过 Skill 凭证和原生 WebSearch 选择，并继续处理本次勾选的后续 Harness 能力。不得把该按键解释成退出整个 Helper，也不得显示“豆包搜索配置完成”。
+- 在豆包搜索 Skill 下载期间按 `Ctrl+C`，取消当前下载并退出向导。
 - 主矩阵只回答开关是否开启：启用为 `●`，其余（关闭、受上级限制、平台不支持）均为 `○ 未开启`；进入详情后再区分“受上级限制 / 不支持 / 开启中”。
 - 账号超额有效态必须同时满足 `AdminEnabledOverdraft && VendorAllowStatus`。管理员开关已写入、供应方尚未开通时显示“开启中”。
 - 团队席位抵扣受账号抵扣总闸限制；席位超额受账号超额有效态限制。普通成员不能修改企业账号总闸。
@@ -465,3 +491,20 @@ arkcli helper reset <harness>
 ```
 
 完整移除 arkcli 注入的 provider/env/model + 内置 MCP server；Volc 还会移除 arkcli 托管的路由 hook/tool/plugin，并恢复 ArkCLI 拥有且未被外部修改的原生 WebSearch 字段(保留用户其它配置)。**该命令不是“只恢复搜索”**。Trae 项目级 MCP 注入用 `arkcli helper reset trae --scope project` 移除；原生搜索 Hook 始终按当前项目根恢复。Codex profile 注入用 `arkcli helper reset codex --codex-profile <name>` 移除;全局注入用 `arkcli helper reset codex --codex-config-scope global` 移除；原生搜索配置始终位于当前项目根 `.codex/config.toml`，与该 flag 独立。
+
+Desktop 原生写入回归：configure 后验证原生条目、appliedId、deploymentMode 和 ArkCLI receipt；连接或选择漂移不认领；无关偏好不影响；reset 恢复旧选择、保留用户修改、两端隔离且可重复；坏元数据整事务回滚。
+
+## Agent Plan Team 共享包
+
+- 若本机还没有 `agent-plan-team-shared-pool` profile，交互式 profile 选择器会提供“新建共享包 profile”入口。
+- 管理员身份下，Helper 会按**共享包 profile 自身的 Project** 从 Ark 控制台影子席位自动读取 Pool API Key 并写回 profile，不需要手工粘贴；已有共享包 profile 也会自动刷新。非管理员才回退到掩码输入管理员分发的专用 Key。
+- Helper 不为该类型实时拉取普通 Key 池、席位 Key，也不执行 read reconcile；写入 Harness 的 Key 就是 profile 中保存的 Pool Key 原值。
+- 模型清单使用 `Edition=enterprise` / `BizInfo=shared`。一期共享包不走智能路由写控制面，向导只让用户选择可直接写入本地配置的具体模型。
+- 共享包 profile 不注入 OpenViking / Supabase，也不会因为存在共享包影子席位而生成普通团队席位 profile。
+- 若管理员已提供共享包 Key，也可以先显式执行：
+
+```bash
+arkcli profile create --type agent-plan-team-shared-pool
+```
+
+然后再运行 `arkcli helper`。

@@ -27,6 +27,8 @@ Vision 主模型用 `arkcli agent model list --usage vision --format json` 查�
 
 申请入口使用当前查询返回的 `application_url`，与前端一致，不自行拼接地址。本能力只查询和提供引导，不新增创建前本地硬拦截，也不自动发起申请。开白查询不复用 ArkModels 的 5 分钟缓存，每次重查当前账号状态；可以用 `--name` 缩小查询范围。`--format json` 的退出码 0 表示目录查询完成，不能替代逐项检查 `model_access.status`。旧版没有此字段时，不能把字段缺失解释成已开白。
 
+直接 `agent agent create`（flag / 文件 / stdin）和 `+new-agent --fork` 在模型开通检查或 CreateAgent 失败后，也会只读查询 GenMedia 目录：主模型完整 ID 精确匹配目录时检查当前账号的模型和版本可见性。未命中模型或版本会在原错误的 `error.hint` 中附模型 ID 和申请链接；检查失败只提示状态未知，不给出未开白结论。保留原错误类型、退出码及服务端错误/RequestId，不重复创建、不自动申请或换模型。目录查询失败或 ID 不匹配时保留原错误；模型和版本可见时也不将原错误归因为开白。成功创建、BYOK 和非火山产品不增加开白查询；preview 仍然零网络。该诊断只覆盖主模型，不把工具模型或 Vision 功能权限错误等同于主模型未开白。
+
 仅需要自行选择工具模型时查询 `agent model list --usage tool --format json`，按生图/视频模态选择真实返回的 `items[].model`。已有明确 ID 时不增加资格前置拦截。工具模型对象支持 `ID`、`Name`、`Version`、`Default`；`ID` 是实际绑定，Name/Version 由后端解析回显。
 
 新建时优先为启用的生成工具显式绑定已确认模型。省略 Models 依赖服务端默认配置，不保证可用；若返回 `default model endpoint for tool "image_generate" is not configured`，说明缺少工具默认模型，不是主模型错误或 MA 未开通。查询工具候选、确认具体版本的输出模态后补齐该工具的 Models，保留其他工具配置；不要重复发送相同请求、替换主模型或开通服务来试错。创建后仍须回读绑定，配置成功不代表生成成功。

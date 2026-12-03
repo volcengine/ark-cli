@@ -41,7 +41,7 @@
 | 只要 URL | 显式 `--save-to=""`；不能用省略代替空串，不能声称已保存本地 |
 
 对实际会发出的每个模型参数，检查 support、type、enum、min/max、required、fixed/default、description 及组合依赖。
-**`description` 不是注释，是条件约束的唯一载体。** 实测 74 个参数条目中 `description` 填充率 100%，而 `min/max` 仅 9%、`enum` 仅 19% —— 结构化字段看着「有」的多数是空的。四类只在 `description` 里的信息：
+阅读文档说明中的条件约束，不能仅看 `min/max/enum`。例如：
 值域补充（`duration` 的「4-30 **或 -1**」）、条件子集（`ratio` 的「编辑任务**仅允许** adaptive」）、跨参数依赖（`omni_reference_task_type` 四种取值各自的 `ratio`/`duration` 约束）、替代方案（`frames` 的「请使用 duration」）。
 **`default` 是目录自己声明的合法值，与 `min/max` 冲突时以 `default` 为准** —— `duration` 的 `default=-1` 就落在它自己的 `min=4 / max=30` 之外，只看 `min/max` 会判 `-1` 非法，而 `-1` 恰恰是 auto 模式下唯一安全的取值。
 `--wait`、`--save-to`、`--open` 等客户端编排 flag 不属于模型参数目录。

@@ -24,6 +24,13 @@ arkcli profile create --type coding-plan --plan-tier lite --set-default
 arkcli profile create --type agent-plan-team --no-interactive
 arkcli profile create --type coding-plan-team --no-interactive
 
+# Agent Plan Team 共享包：Plan 仍是 Team，type 是 Pool；Key 由管理员线下分发
+arkcli profile create \
+  --type agent-plan-team-shared-pool \
+  --project default \
+  --default-api-key <pool-api-key> \
+  --no-interactive
+
 # 完全 inline（CI 友好，所有必填字段都给）
 arkcli profile create \
   --type platform \
@@ -38,11 +45,11 @@ arkcli profile create \
 
 | 参数 | 必填 | 说明 |
 |------|------|------|
-| `--type` | 是（除非 interactive） | `platform` / `agent-plan` / `coding-plan` / `agent-plan-team` / `coding-plan-team` |
+| `--type` | 是（除非 interactive） | `platform` / `agent-plan` / `coding-plan` / `agent-plan-team` / `agent-plan-team-shared-pool` / `coding-plan-team` |
 | `--region` | 否 | 默认 `cn-beijing` |
 | `--project` | 否 | 默认 `default`；0.1.16 起 Project 进 profile 切面 |
 | `--name` | 否 | 默认 `{type}_{region}_{project}` 派生；显式传跳过派生 |
-| `--default-api-key` | 否 | 显式指定绑定的 default API Key；默认按 type 取普通池、Agent Plan 专属池或团队席位 Key，不可跨池替代 |
+| `--default-api-key` | 否 | 显式指定 default API Key；`agent-plan-team-shared-pool` 时必须传管理员分发的 Pool API Key |
 | `--owner-trn` | 否 | 火山 IAM trn；通常留空（SSO 登录场景下由 `sso.Switch` 从 IDToken `claims.Trn` 直接写入；0.1.16 起不再走 self-heal 回填） |
 | `--plan-tier` | 否 | **仅个人版手动声明**：agent-plan 取 `small`/`medium`/`large`/`max`，coding-plan 取 `lite`/`pro`；跳过个人订阅 Detect，不绕过权限/协议/余额。团队版仍查询真实席位，并以其档位为准 |
 | `--set-default` | 否 | 创建后立即设为 default profile |
@@ -83,10 +90,12 @@ Agent Plan 订阅已回收, 请前往 console 续费:
 | --- | --- | --- |
 | `agent-plan-team` | `GetSeatInfo` 的 Agent Plan 企业 Scene；真实 `SeatID`、Running 状态、`BizInfo` 与席位 Key | Agent Plan 清单 |
 | `coding-plan-team` | `GetSeatInfo` 的 Coding Plan Scene；同样要求当前身份的 Running 席位 | Coding Plan 清单，需要当前 AccountID |
+| `agent-plan-team-shared-pool` | 不探测席位；使用管理员分发的 Pool API Key，`plan_tier` 为空 | Agent Plan enterprise/shared 清单 |
 
 - 缺席位、非 Running、身份不符或接口错误时停止；“团队已购买”不等于“当前子用户已绑定席位”。需要分配席位时转 Plans，并另行确认具体目标。
 - `--plan-tier` 不能制造席位、绕过 `GetSeatInfo` 或恢复已过期席位；不要改成个人版、普通池 Key 或另一个账号重试。
 - 团队 Key 来自该席位，不能把 `auth apikey` 成功或普通池非空当团队凭证已就绪；反馈只报脱敏信息。
+- 共享包 Profile 的 `profile keys refresh` / read reconcile 不工作：Key 是手工生命周期，不能被普通 Key 池覆盖。需要换 Key 时显式重跑 `profile create --type agent-plan-team-shared-pool --default-api-key <pool-key>`，或重新走 `arkcli helper`。
 
 ## 跟旧 `config init` 的差异
 

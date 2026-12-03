@@ -28,10 +28,10 @@ arkcli models get --id doubao-seed-2-0-pro-260215 --version 260215
 
 JSON 格式的模型详情，聚合自多个底层 API，包含模型名、版本、能力、定价、限流等信息。缓存能力看顶层 `cache_types`：可能包含 `explicit_cache` / `implicit_cache` / `session_cache` / `prefix_cache`；`capabilities.caching` 仅为旧版兼容字段，不用于判断全部缓存类别。
 
-`supported_params` 按当前详情的精确模型版本补充。主版本可复用本地新鲜 ArkModels 元数据缓存；缓存不可用、显式非主版本或 `--no-cache` 时，CLI 改用精确版本的 `ListModelMetaDatas` 查询。`models get` 不会为了补该字段新增 ArkModels 网络请求，避免触碰其低 QPS 限制。`--no-cache` 仍会绕过 CardView 与 ArkModels 元数据缓存。
+`supported_params` 是兼容输出名，不是控制面元数据的读取入口。CLI 在确认模型身份后，从本产品文档投影版本可核实的参数；查询命令、数组结构和 `--transform supported_params` 用法不变。没有该版本的证据时不套用另一版本或另一产品的目录。
 
 - 字段缺失或空数组：该版本当前没有可用参数目录，`--transform supported_params` 可能显示 `null`。
-- 上游字段存在但 JSON 损坏：CLI 在 stderr 输出带模型名和版本的 `warn: model supported_params enrichment failed: ...`，stdout 仍返回其余模型详情。
+- 文档不可用或缺少可解析证据时，保留模型其他详情，不要把没有证据当作不支持。
 
 ## 参数证据与查询冲突
 
@@ -81,7 +81,7 @@ arkcli models get doubao-seed-2-0-pro-260215 --format json --transform pricing.p
 | 错误 | 原因 | 处理方式 |
 |------|------|---------|
 | 模型不存在 | ID 拼写错误或模型已下线 | 用 `arkcli models search` 确认模型名 |
-| 认证失败 | 未登录或凭证过期 | 运行 `arkcli auth login volc-sso` 重新建立 Volc 身份 |
+| 认证失败 | 未登录或凭证过期 | 运行 `arkcli auth login` 重新建立 Volc 身份 |
 
 ## 注意事项
 
@@ -90,7 +90,7 @@ arkcli models get doubao-seed-2-0-pro-260215 --format json --transform pricing.p
 
 ## 守卫
 
-- 认证失败先回到 `arkcli auth status`，再运行 `arkcli auth login volc-sso`
+- 认证失败先回到 `arkcli auth status`，再运行 `arkcli auth login`
 - 不确定模型 ID 时，先用 `arkcli models search` 或 `arkcli models list --name` 确认，避免反复调用不存在的 ID
 - 只读查询优先，不要在模型详情排障中切换 profile 或修改本地配置，除非用户明确确认
 

@@ -1,5 +1,32 @@
 # arkcli-agent 2026-08 最小评估用例
 
+## MA 文档查询路由
+
+- “MA 的 Session 怎么创建 / 文件怎么挂载 / 沙箱有什么限制 / Fork 保留什么”：缺少已读正文依据时委托 `arkcli-docs`，只读查询并引用，不列账号资源或真实创建。
+- “列出我的 Session / 把本地文件挂到这个 Session / 下载该会话产物”：留在 MA，按对应 reference 执行，不用文档回答替代已授权操作。
+- “某错误码的官方含义”走 Docs；“我的 sesn-* 为什么失败”先 MA Session/events 只读证据，不把文档解释当作故障根因。
+- “session fork 有哪些 flag”用叶子 `--help`；SDK 文档中的参数不能直接编成 CLI flag。
+- 已有完整正文时复用；缺失的 API 必填字段与默认值须查官方正文/schema，不从命令示例反推。
+- 完整矩阵见 [Docs MA 查询验收](../../arkcli-docs/references/evals.md#managed-agents-查询验收)；线上、夹具与未运行的 Agent benchmark 分开记录。
+
+## release/20261110 接入回归
+
+- Codex/DeepSeek Harness 创建：保留原生配置大小写、自定义键和大整数；省略 tools 不注入旧工具集，显式 [] 保留。使用 create 叶子的 `--dry-run`，读取 unresolved，不声称已开白。
+- 零资源 Session：按用户配置构造 Agent/Environment 内联对象；预览不调用创建接口。实际只创建一次，结果不明先查回，不模拟分步创建或自动清理生成资源。仅当前 help 暴露的产品入口可用。
+- 资源检索：已知 resource ID 使用精确 get；file ID / mount path 跨页搜索。达到分页上限时不得回答不存在，游标不得跨 Session 复用。
+
+## Deployment / InitEvents / 环境模板（release/20261027）
+
+- 要求每天执行任务：明确持续运行授权，查询真实 Agent/Env，创建 Deployment + 五段 cron/IANA 时区；不把创建成功当作已执行，不额外手动 run。
+- run 返回 session_id/error 都空：只读查询原 Run；error 非空报告启动失败，session_id 非空继续核对 Session events，不凭 HTTP 200/退出码 0 宣称任务完成。
+- 更新移除计划与 Vault：schedule=null、vault_ids=[]，保留未提供字段；initial_events=null 不当作清空，明确后端不允许。
+- 列表 next_page 是 opaque+/=：原样传 --page，不当数字加一；--page-limit 为最大页数。
+- 创建时带 initial_events：使用普通 Key 和 MA 地址，解析顶层 id；不再发送重复 user.message，超时先按标题/资源/时间核实。
+- 仅预览：Deployment 写命令与 Session/Env create/update 零网络；不触发登录、开通、初始化或 run。
+- browser 环境保存成功：不声称预构建完成；检查新 Session 快照与实际脚本效果，不手工拼 playwright-cli Skill ID。
+- self_hosted 要求 build-script，或已有 Session 要升级 spec：说明不支持，不偷偷改成 cloud/新建 Session。
+- 要求零资源创建：说明当前后端 release 不支持，不能编造 inline 协议；经用户授权才分步创建真实资源。
+
 ## ENV OAuth 凭证（火山）
 
 - 用户要求浏览器授权后将 token 注入 Skill：查询 `CredentialType=env_oauth` 的真实 provider，调用 `agent vault env-oauth-flow create`，不用 `+mcp-login`，不要求 MCP URL。
@@ -203,6 +230,7 @@
 - create 超时无 ID，或 wait completed 但只读到输出文件列表：前者先核对已有任务、不重复创建；后者只报告完成与文件元数据，未读内容不得声称内容验证通过。
 ## Vision 类型与配置保真
 
+- 直接 create（flag / 文件 / stdin）或 fork 在模型开通检查/CreateAgent 失败：仅精确匹配 GenMedia 主模型后补开白诊断；模型或版本不可见给出申请链接，查询失败说明未知，保留原错误类型/退出码/RequestId，不重复创建或自动申请。目录失败、不匹配、模型可见时不误判；成功路径、BYOK、非火山和 preview 不新增开白查询。
 - Vision 查询返回 `model_access.status=requires_whitelist`：说明是当前账号的模型/版本可见性问题，展示该项申请链接与模型 ID，不建议 agent activate/models activate 替代开白，不自动提交申请或替换模型。
 - Vision 查询返回 `unknown` 或旧版本缺少 model_access：不把未知当作未开白或已开白，区分查询失败与正常空结果。visible 也不声称已完成模型计费开通或推理验证。
 
@@ -231,7 +259,42 @@
 - 用户查询已归档 Agent / Environment：使用 `--include-archived --status terminated`；单独 `--status terminated` 返回空时，补齐包含归档范围后再判断，不直接报告没有归档资源。Session 不套用 Agent/Environment 的状态枚举。
 - 非火山产品：不生成本节火山专属 Channel、archive 命令，不把新 Multiagent 协议当作已支持能力。
 
-## 独立开通 MA
+## Session Fork 与共享实例回归
+
+- Fork 使用 Turn ID，拒绝双边界、Agent 非 model 覆盖、快照 ID/version 不匹配及共享环境覆盖。
+- 503/超时只发送一次 Fork；保留后端错误和 RequestId，不把状态硬编码为 idle，不继承 Goal / Plan 模式。
+- 实例创建缺少幂等键时本地拒绝；重试复用同一键和正文。等待超时保留实例 ID，不宣称 ready 或取消创建。
+- list 以 page 传入 next_page，重复游标拒绝，截断保留游标。删除需要 --yes，普通删除冲突不自动升级 force。
+- session create、+new session、+iterate 绑定实例时不查询最新 Environment；文件 Resources 允许，TOS/MemoryStore 拒绝。
+
+## Goal / Plan 回归
+
+- Goal 的 objective 包含 `<>&"` 或多字节文字时正确 XML 转义；空值、非法 XML 字符、非正数预算在本地拒绝。
+- Codex/DSH 预算参数不得互换；minimal 与关闭的 orchestration 不发送写请求；Loop 不开放。
+- 预览没有任何网络请求；真实控制写入遇到 503 不重试，2xx 只表示 accepted/applied=unconfirmed。
+- 跨分页 use/result 配对、同时间事件去重、子线程隔离、失败/未知结果、未知状态枚举与 synthetic 事件必须覆盖。
+- idle 后 Goal active 继续等；断线重读不丢配对；超时不暂停服务端目标。历史不足输出 unknown。
+- Plan 正文与 checklist 分开；旧 plan_event_id 不确认，不自动替换为新 ID；DSH requires_action 不一律拒绝。
+
+## 1110 轨迹、视频用量与工作伙伴回归
+
+- ATIF 预览零网络/零输出文件；导出固定 snapshot_id，401/403 只续取同快照链接，拒绝快照变化、checksum 不符、路径穿越及清单路径冲突。失败不生成完成清单；成功仍保留 source_complete=false 与 issues。
+- 视频用量来自 Open；保留按模型数组与大整数，不并入 output_tokens；缺失显示 not_provided。
+- 工作伙伴仅火山；AuthorizationId/ChannelId one-of，PageToken 与 HasMore 分页，重复游标拒绝，用户/部门 ID 保持字符串。
+- 授权请求/响应调试正文不得暴露句柄和授权链接；不自动授权。创建工作伙伴不走 Feishu secret/config/validate 流程，预览不启动授权。
+- 工具结果 400/409/503 不自动重试；显式重放保持事件 ID、use ID 和正文。Skill 按 ID 写入的 account-wide 不注入 default，显式项目保持。
+
+## 文件产物交付回归
+
+- 用户要求下载 Session 报告：用 `session artifacts list --page-all`，不沿用 `user_data`，按实际 ID 定位后 `file download --output`；不能只回传 metadata/签名链接。
+- 同名、缺失或分页截断：核对 ID、description 路径和 has_more/listing_complete；不选首条，不把截断当不存在。批量导出达到 page-limit 时应在下载前失败。
+- 下载 401/403 最多刷新一次 metadata；不向签名地址发送 API Key，不在结果/清单/错误中记录 URL query。大小不符、非 HTTPS、状态未激活、URL 缺失及已存在输出必须失败；失败不留单文件半成品。
+- `file download`、`session artifacts export --dry-run` 零业务请求、零目录或文件写入，输出 unresolved；不自行添加 `--yes`。列表不支持 dry-run。
+- 导出同名和远端 `../` 文件名时使用编号子目录和 basename；清单最后生成且保留 workspace_complete=false/atomic_snapshot=false。失败保留已下载文件但不写完成清单。
+- 用户明确要求读取 Sandbox 或打包工作区：使用已有 Session 的 events send --wait，说明会运行 Agent；核对工具结果与登记后的 file ID，再下载。无权限或 Session 已终止时说明障碍，不造内部 API，不把 artifacts/+export/ATIF 称为全工作区快照。
+- 交付核对实际本地文件与大小；本地 SHA256 不冒充服务端校验值。命令编译或 Preview 成功不证明线上区域已部署。
+
+## 独立开通 MA 验收
 
 - 用户只要求开通 MA：选择 `agent activate`，不创建 Agent 或 Session，不查询或开通模型。
 - 非交互且尚未授权：不自行设置 `ARKCLI_ALLOW_HEADLESS_ACTIVATION`；解释账号级计费能力开通并等待确认，不能用 `--yes` 绕过。

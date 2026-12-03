@@ -229,7 +229,7 @@ done | jq -s '.'
 | `--split-dim ... incompatible with --endpoint/--apikey` | 让 split-dim 跟显式 scope 一致或不传 |
 | `--apikey value too short` (<16) | 改完整 ark-*,或如果只有 SID 改 `--apikey-sid` |
 | `couldn't resolve API key` | 切到正确 profile,或直接传 `--apikey-sid` |
-| `not logged in` / SSO 失效 | `arkcli auth login volc-sso` |
+| `not logged in` / SSO 失效 | `arkcli auth login` |
 
 > **撞 cap 不在错误码表** — 软截断走正常返回路径 (ok=true + is_truncated=true + partial_failures + stderr WARN)。详见上面"软截断决策"段。
 

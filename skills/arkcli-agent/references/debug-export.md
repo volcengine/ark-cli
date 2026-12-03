@@ -1,5 +1,13 @@
 # Debug / Export / 验证
 
+## ATIF 快照与视频用量
+
+`agent session trajectory get <session-id> [--snapshot-id <id>]` 返回 ATIF v1.8 快照、source、issues、各线程文件与引用文件目录。省略 snapshot-id 可能生成并保存快照；只预览时加 `--dry-run`，不会查询服务端。`--payload-path` 必须与 `--snapshot-id` 一起使用。
+
+`agent session trajectory export <session-id> --output ./new-directory [--snapshot-id <id>]` 固定首次返回的快照 ID，下载线程文件及全部 payload，校验大小和 SHA256。遇到 401/403 只为同一快照重取一次链接；快照过期或变化直接报告失败，不混入新快照。输出目录必须不存在，父目录须已存在。失败保留部分文件，不生成完成清单；重试用新目录。成功清单保留 source、issues 与文件摘要，不保存下载签名 URL。当前后端 `source_complete=false`，不能宣称全量历史已导出。此命令与既有 `+export` 诊断包分开。
+
+`agent session usage <session-id>` 明确读取 Open GetSession；输出 `source=open_get_session` 和原始 `usage`。`server_tool_use.video_generate[]` 按模型保留 requests/tokens，不累加到 output_tokens，不将不同模型 tokens 当同一计费单位。未返回时 `video_usage_status=not_provided`，不是 0。产物下载失败不代表没有消费，金额仍以账单为准。
+
 ## Debug / Export
 
 - `+debug <session-id>` 聚合 session get、最近 events、resources、threads，输出状态、错误事件、pending action、warnings。用 `--limit` 控制事件数量，`--session-thread-id` 聚焦单线程。

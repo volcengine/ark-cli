@@ -53,7 +53,7 @@ refresh 本质是「**以后端为 SSOT、单向把当前 profile 的 key 同步
 | `InvalidApiKey` / `Unauthorized` / `AuthenticationError`（key 旧 / 被轮换，且没主动换过 key） | ✅ 能（后端有有效 key 可拉） | `keys refresh` → 重试原命令 |
 | key 来自 `ARK_API_KEY` env / `--api-key` flag | ❌ 不能（覆盖优先级高于 profile.yaml，refresh 写盘不生效） | 先去掉覆盖，再 refresh |
 | `AccessDenied` 针对某资源（key 缺权限） | ❌ 不能（同账号同权限，refresh 后还是同样被拒） | console 给 key 加权限 / 建带权限新 key |
-| SSO / 身份过期（refresh 自己的控制面调用也 401） | ❌ 不能 | `arkcli auth login volc-sso` 重登 |
+| SSO / 身份过期（refresh 自己的控制面调用也 401） | ❌ 不能 | `arkcli auth login` 重登 |
 | Agent Plan 个人版专属记录非 Active（如 `Restricted`） | ❌ refresh 只读，不主动轮转 | TTY 登录/Helper 可在确认后轮转一次并最多读 3 次；或去 Agent Plan 使用配置页手动更新 |
 | 对应来源返回零把可用 Key | ❌ 不能；命令报错且保留本地 Key | 按 profile 类型去普通 Key 页面、Agent Plan 使用配置页或团队席位页处理 |
 | team 档无 Running 席位 | ❌ 不能（refresh 直接报错） | 查席位 / 套餐（`arkcli-plans`） |

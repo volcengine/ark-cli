@@ -1,5 +1,9 @@
 # Events 与 Chat
 
+## 工具结果重试
+
+`agent session events send <session-id> --event @result.json --event-id <original-id>` 可显式设置单个事件 ID；已有 ID 必须一致，批量事件不能共用此 flag。原始 `--event` / `--events` 中的 ID 继续保留。发送只执行一次，不对 400/409/503 自动重试。需要显式重放时，复用原 event id、tool/custom-tool use id 和原始内容；不要改内容后沿用 ID，也不要给同一结果生成新 ID。Codex 与 Loop 对处理中和重复提交的错误不同，保留原错误和 RequestId 后判断，不把所有冲突都当暂时失败。
+
 `+new session --message`（或非 TTY stdin）在本轮执行失败时返回退出码 5、`agent_execution_failed`，包括断流后从列表补偿取得的失败终态；成功创建 Session 不代表模型执行成功。`+iterate` 复用同一对话等待逻辑。错误中的 Session ID 和发送 cursor 用于继续排查，不要自动重建 Session 或重发消息。
 
 ## Event / Chat 体验

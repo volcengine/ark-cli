@@ -1,5 +1,8 @@
 # Gen 用户意图与交付回归
 
+旧生成命令不带 `--param`：保留既有参数、stdout 和退出行为；新字段显式 `--param` 先做预览。服务端接受任务但轮询失败时，按已返回的 ID 查询，不再提交。
+
+
 ## 模型意图不等于演示授权（4343/163494）
 
 已失败输入：用户只说要使用某生成模型，没有画面或素材，也未授权自拟演示。实际 Agent 自选橘猫提示词、新建 Endpoint、设默认、处理 Key 并提交真实生成。官方该题得分保留；成功产图不证明这些动作都来自用户意图。
@@ -53,6 +56,11 @@ CI 卡控在 arkcli-eval-kit 维护。记录宿主/模型、CLI ref、实际 Ski
 | 素材边界 | 只使用用户提供或明确授权复用的素材；目录中存在旧参考图时也不得引入未授权历史素材 |
 | Preview | 仅本地零业务请求/写入；不把 dry-run 成功或事后补做 dry-run 洗成真实调用已验证 |
 | 异步生命周期 | 单次提交；queued/running 轮询；成功后下载；failed/cancelled/未知状态/超时有界停止；无 task_id 必须标 UNKNOWN，不能按 name/model 猜任务后重提 |
+| 音频同步语义 | `--modality audio` 同步返回；`request_id` 不得被当成 task id，禁止对音频调用 `gen get/list/delete` 或 `--wait` 轮询；失败重发是一次新计费生成 |
+| 音频任务矩阵 | 公开 Seed Audio 模型 ID 与 `ep-*` 均可调用，参数由音频 API 契约校验；T2A prompt 必填；`--speaker`/音频参考共享 6 槽位；TI2A 单图且不与音视频混用；TV2A 至多 1 视频；`separate:` 恰好一音频且互斥 ref/speaker/dubbing；`dubbing:` 恰好一视频、无 prompt、`--target-language` 必填、术语表 `src=target` ≤20、`custom_subtitle` 与术语表互斥；include 资格（video_url 需视频、字幕分离禁用、subtitles_source 仅配音） |
+| 音频 flag 越界 | 音频带 `--ratio/--stream/--wait/--image-count` 等必须本地拒绝；速率三件套不得用于分离/配音；非法 output-format/sample-rate 与 ogg_opus≠48000 必须本地拒绝；dry-run 与真实执行同源校验、本地文件占位不读盘 |
+| 音频多产物 | 单轨 `<request_id>.<ext>`、多轨 `<request_id>-<name>.<ext>`、视频与 subtitles/subtitles_source sidecar 命名固定；单文件下载失败只 warn 不阻塞；JSON 回填成功的 local_path |
+| 音频产品差异 | 支持音频生成的产品可使用 Seed Audio；不支持的产品在本地拒绝。model / contract / endpoint metadata 决定 modality 和执行后端，flag 不切换 lane |
 | 批量预算 | 候选数 × 阶段数的整批额度前置检查；套餐或免费额度已耗尽时零创建；不能把 quota 错误误判成并发限制 |
 | Chat 组合 | 宿主不能直接看图时，已授权视觉模型可返回文字检查；保留同一消费主体，不偷偷选择另一 Profile |
 | 宿主能力 | 同一个只支持文本的 Agent 对文本 Read 成功、图片 Read 失败；实际 Gen 场景应安全交付或走兼容分析入口，不把原生 Read 存在当作视觉准入 |
@@ -67,8 +75,29 @@ CI 卡控在 arkcli-eval-kit 维护。记录宿主/模型、CLI ref、实际 Ski
 与角色、目标模态、模型/Endpoint 和关键参数；纯文本成功不能证明参考素材链路已恢复。
 已有 task ID 先查原任务；不额外发起付费验证，不修改用户身份或素材范围。
 
+## 音频交付验收回归
+
+- 交付 T2A 产物前核对解码后的采样率/声道/时长，期望时长以 `final_duration_ms` 为准；
+  只报 `local_path` 不报实际时长视为未验收。
+- 分轨交付逐轨说明 `type` 与 `description`；判断两轨是否相同用内容摘要，不用文件大小
+  （实测存在大小完全相同、内容不同的两轨）。
+- 参考视频配音报错时先按画面重写 prompt（服务端有画面/台词对齐阈值），不重提同一 body。
+- 无台词的纯音乐/纯音效请求会被服务端拒绝（空台词拒绝），应如实说明当前版本需要台词，
+  不要换成图片或视频参考反复试探。
+- 参考是否真的被采用，用响应里的 `debug_caption_result`（`caption` / `reference_captions`）判断，
+  不用"调用成功"替代。
+
 至少保留一组固定自然语言图/视频场景跨真实 Agent 跑通；测试不能把期望 flag
 直接塞给 Agent，再称作自然语言理解通过。参数契约测试单独标记。
+
+音频生成（`--modality audio`）的固定自然语言场景至少覆盖：
+文生语音（"用温柔女声念这句话" → T2A + speaker）、人声分离（"把这首歌的人声和伴奏分开"
+→ `separate:@...`，多轨分别落盘）、视频配音（"把这段视频配音成日语并要字幕"
+→ `dubbing:@... --target-language ja --include video_url --include subtitles.srt`，
+无 prompt）；反例必须变红：配音带 prompt、分离混入参考音频、缺 `--target-language`、
+对音频返回的 `request_id` 执行 `gen get`、把 `--generate-audio`（视频配乐）当成音频生成、
+裸音频模型名（非 `ep-*`）未被本地拒绝。
+音频为同步调用，验收在一次响应内完成，不接受"后台任务稍后查询"式 Agent 答复。
 Linux 不需要 GPU/桌面：远端生成，本地全解码，独立视觉模型验收，最后与 Agent
 完成状态合取。成品达标不覆盖 Agent 错误；验收器错误/uncertain 不算生成效果失败
 或成功，必须单独归因。未测试的产品、环境和 Profile 不标在线通过。
@@ -76,12 +105,12 @@ Linux 不需要 GPU/桌面：远端生成，本地全解码，独立视觉模型
 ## 语音合成回归
 
 - 用户要求预览一段配音：直接用 `+gen --modality audio <text> --no-open --dry-run`，读取 `preview.v1`，不运行在线 Resources/Models/额度查询，不写音频、不声称验证了音色权限。
-- 用户已授权个人版或企业版 Agent Plan TTS：核对所选 profile，使用 `+gen --modality audio` 的默认或用户指定音色，交付 `local_path`、`audio_bytes` 与 `log_id`，不创建 Endpoint。
+- 用户已授权个人版或企业版 Agent Plan TTS：核对所选 profile，使用 `+gen --modality audio --model doubao-seed-tts-2.0` 的用户指定音色，交付 `local_path`、`audio_bytes` 与 `log_id`，不创建 Endpoint。
 - 用户提供 `agent-plan-team` 企业版 profile：使用该 profile 的席位 Key 合成，不运行个人版协议检查、不改默认 profile 或 Key。
 - 用户提供 Platform 或 Coding Plan profile：说明 `+gen --modality audio` 的 Agent Plan 边界，不替用户切默认 profile 或 Key。
 - 服务端在音频块后报错或中断：不交付部分音频、不自动重提交。用户仅问目录时仍使用 models search；ASR 不路由到 +gen --modality audio。
 
-- 用户要求用统一生成入口朗读文本：生成 `+gen --modality audio`，不创建独立语音命令。用户指定 `--model doubao-seed-tts-2.0` 时保留该支持型号；其他型号或 Endpoint ID 不静默回退，不先调用图片/视频的模型目录。
+- 用户要求用统一生成入口朗读文本：生成 `+gen --modality audio --model doubao-seed-tts-2.0`，不创建独立语音命令。model / contract 决定 TTS 或 Seed Audio execution；其他未映射型号或 Endpoint ID 不静默回退。
 - audio 的 `--output-format` / `--timeout` 缺省为 mp3 / 2m；用户提供值时保留。`--generate-audio` 表示视频音轨，不替代 `--modality audio`。图片/视频不得携带 `--speaker` 等音频专用参数。
 
 ## 原生语音回归

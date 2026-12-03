@@ -59,7 +59,7 @@ JSON 格式的分页结果，顶层字段包括 `page_number`、`page_size`、`t
 | 错误 | 原因 | 处理方式 |
 |------|------|---------|
 | 空结果 | `--name` 子字符串筛选无命中 | 核对名称片段与查询范围，必要时用 `models search` |
-| 认证失败 | 未登录或凭证过期 | 运行 `arkcli auth login volc-sso` 重新建立 Volc 身份 |
+| 认证失败 | 未登录或凭证过期 | 运行 `arkcli auth login` 重新建立 Volc 身份 |
 
 ## 注意事项
 

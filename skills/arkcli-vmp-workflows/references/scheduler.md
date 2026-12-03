@@ -12,7 +12,7 @@ CLI 没有内建调度器。定时巡检由宿主（cron、CI、飞书任务、A
   "workflow": "vmp-daily-digest",
   "profile": "prod",
   "product": "volc",
-  "scope": {"type": "project", "endpoint_source": "control-plane"},
+  "scope": {"type": "project", "project_name": "ark_project_...", "account_id": "101", "endpoint_source": "control-plane"},
   "lookback": "24h",
   "thresholds": {"error_rate": 0.05, "p99_ms": 2000},
   "timezone": "Asia/Shanghai",
@@ -30,7 +30,19 @@ CLI 没有内建调度器。定时巡检由宿主（cron、CI、飞书任务、A
 2. 同一 workflow + profile + 日期只允许一个成功 run；用锁文件或幂等键去重。
 3. 超时、查询失败、推送失败分别记录；不要用一个 `failed` 覆盖所有原因。
 4. 失败时保留证据并通知失败接收人；不要发送“全量正常”的摘要。
-5. 时区、下次运行时间、job id 必须回读并记录；没有回读就不算注册成功。
+5. 时区、下次运行时间、job id 必须回读并记录；没有回读就不算注册成功。回读还必须覆盖实际生效的 project/account、EP 集合、lookback/window、step/range 和频率。
+
+## 创建后回读（必做）
+
+注册定时任务后，必须重新读取任务详情并逐项核对：
+
+- `project_name` / `account_id`：内部标识，不是展示名或近似名；
+- `endpoints`：精确 EP ID 集合；
+- `lookback` / `window`、`step`、`range`；
+- `schedule`、`timezone`、`next_run_at`；
+- `job_id`、启用状态。
+
+任一项与冻结参数不一致时，标记 `side_effect_failed`，保留创建回执，向用户展示差异并给出修正步骤，不得宣称注册成功。平台不支持请求的窗口或频率时，先让用户选择替代值，不能静默替换。
 
 ## cron 示例
 
@@ -62,6 +74,7 @@ lark-cli im +messages-send --chat-id "$(jq -r '.recipients[0]' job.json)" \
 - 清单解析失败：不发送摘要，标 `failed`，通知失败接收人。
 - 部分批次失败：标 `partial`，发送时明确缺失范围。
 - 推送失败：数据结论保留，标 `side_effect_failed`。
+- 创建后回读发现 project/EP/window/频率与请求不一致：标 `side_effect_failed`，保留创建回执，展示差异并让用户确认修正。
 - 同一日期重复触发：幂等键命中则跳过发送，不重复写文档；`flock` 防止并发重入。
 
 ## 边界

@@ -42,6 +42,8 @@ arkcli agent session upgrade <session-id> \
 
 ## 配置语义
 
+- `--agent '{base_agent_runtime: {...}}'` 支持原生配置对象；也接受该字段的 TOP 别名 `BaseAgentRuntime`，仅映射最外层字段名，内部键、数值精度、null 与空对象保留。只能修改后端运行时允许升级的路径；不能切换 base_agent 引擎。Fork 的 model-only 覆盖限制不因此放宽。
+
 - 后端要求 `agent/environment/vault_ids` 至少提供一个；`initial_events` 本身不是升级目标。upgrade 当前不支持 `title/tags/resources/checkpoint_id/environment_id` 等顶层字段。
 - 不传 version 时，以当前 Session Agent 快照为基线，未传子字段保留。指定正版本时，以该已发布版本配置为新基线，再应用本次显式覆写；旧 Session overrides 不保证自动保留。用户要“最新版”时先查询真实版本号，不发送字符串 `latest`，也不省略版本来表示最新版。
 - `tools/mcp_servers/skills` 非空数组整组替换，`[]` 清空，未提供或 `null` 保留基线；没有默认工具或 Skill 自动注入。

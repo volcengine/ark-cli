@@ -17,7 +17,7 @@ metadata:
 
 **⚠️ 0.1.16 变化总览（必读）**：
 1. SSO 登录引入 **Gate 1+2**：浏览器流后比对 SSO trn 与 `is_default profile.OwnerTrn`，4-case 分别走 `BuildFirstProfile` (新建) / `GUIDE_SKIP` (复用) / 提示切 default / 提示新建。详见 `docs/runtime/volc-sso.md`。
-2. **AK/SK 登录通道暂关**：`auth login --access-key / --secret-key` 已注释,promptui 也移除"AK/SK"选项；SSO（火山）+ `arkcli auth login --no-browser`（**注册在 auth login，由 volc-sso 继承**）是唯一登录入口。
+2. **AK/SK 登录通道暂关**：`auth login --access-key / --secret-key` 已注释；火山默认 `arkcli auth login`（auto 优先 broker，特定可用性错误才回退原生 SSO）。`arkcli auth login --no-browser` 保留 auto 顺序；`volc-sso` 仅供用户明确指定原生 SSO 或诊断。
 3. **auth status / auth whoami 输出新增 profile 切面字段**：`active_profile.{name,type,region,project,owner_trn}` 和 `profiles_summary[...]`；顶层 `auth_method/logged_in/volc_sso/ark_api_key` 等老字段全部保留（向后兼容）。
 4. **Profile 管理迁移到 `arkcli profile`**：`config init/list/show/switch/delete` 已 deprecated，详见 [`../arkcli-config/SKILL.md`](../arkcli-config/SKILL.md)。
 5. **0.1.17 首登动态选 project**：`BuildFirstProfile` 的 project 步骤改为经 IAM `ListProjects` 拉当前身份名下真实 active project 列表交互选（拉取失败/无权限回退兜底 `default`，不阻断登录）。登录后想换 project 不必重登：`arkcli profile project [<name>]`（拉同一列表重选，把 platform profile 重派生到新 project，个人版 plan profile 保留），详见 [`../arkcli-profile/SKILL.md`](../arkcli-profile/SKILL.md)。
@@ -50,17 +50,17 @@ metadata:
 
 1. 业务命令开始前如果不确定认证状态，先执行 `arkcli auth status`
 2. 需要识别当前用户身份（"我创建的 / 我的 xxx" 语义）时，用 `arkcli auth whoami`，不要去 `~/.arkcli/.env` 里手动解 JWT
-3. **未登录或凭证失效时，火山方舟场景直接通过 Bash 执行 `arkcli auth login volc-sso`**（不要只是"提示用户去跑"）。SSO 是 0.1.16 唯一可用登录通道，覆盖控制面 BFF + 数据面绝大多数能力
-   - 执行前用一句话告知用户："检测到未登录，我现在为你启动 SSO 登录，请在弹出的浏览器中完成授权"
+3. **未登录或凭证失效时，火山方舟场景默认执行 `arkcli auth login`**（auto 优先 broker；不要把 `volc-sso` 当成默认恢复命令）。`volc-sso` 仅在用户明确要求原生 SSO 或诊断时使用。
+   - 执行前用一句话告知用户："检测到未登录，我现在启动登录，请按 CLI 提示完成授权"
    - Bash 调用必须设 `timeout=600000`（10 分钟）
-   - 启动失败（浏览器没装、`open` 失败、端口被占用、超时等）→ 不原地重试，把 stderr 贴回给用户，请用户手动在终端跑对应租户的登录命令（火山：`arkcli auth login volc-sso`）
+   - 启动失败（浏览器没装、`open` 失败、端口被占用、超时等）→ 不原地重试，给用户脱敏错误；无浏览器时优先按下面的 `--no-browser` 入口恢复
    - 命令成功后立即回到用户原始任务，不要停在 auth 结果
-4. **agent / 沙箱 / CI 无浏览器登录走两段式 `--no-browser`**（AK/SK 通道 0.1.16 暂关，提到 AK/SK 时告知并引导走这里）：agent 终端通常非 TTY，`--no-browser` 现为**两段式**，不再阻塞读 stdin（旧版在沙箱必报 `读取授权码失败: EOF` —— 进程在拿到授权码前就被 EOF 打断）：
-   - **Phase 1**：跑 `arkcli auth login --no-browser`。它打印授权 URL 并以 JSON 输出 `{"stage":"authorize_pending","authorize_url":"...","next_command":"..."}` 后**立即退出**（不傻等）。把 `authorize_url` 原样转发给用户，请他在**任意设备**浏览器完成 SSO，复制页面显示的 **base64 授权码**回来。
-   - **Phase 2**：拿到授权码后跑 `arkcli auth login --no-browser --code <授权码>` 完成登录（读 Phase 1 落盘的 PKCE/state 换 token）。`--code` **必须连 `--no-browser`**（单独写会报 `--code 仅在 --no-browser 模式下有效`）。
+4. **agent / 沙箱 / CI 无浏览器登录仍从 `arkcli auth login --no-browser` 进入**（默认 auto 优先 broker，不要误当成强制原生 SSO）：broker 会打印 pairing URL 并 polling；仅实际回退原生 SSO 时按下面的两段式处理，不能预设让用户粘贴授权码：
+   - **原生 SSO Phase 1（仅实际回退时）**：CLI 打印授权 URL 并以 JSON 输出 `{"stage":"authorize_pending","authorize_url":"...","next_command":"..."}` 后**立即退出**（不傻等）。把 `authorize_url` 原样转发给用户，请他在**任意设备**浏览器完成 SSO，复制页面显示的 **base64 授权码**回来。
+   - **原生 SSO Phase 2**：仅 Phase 1 实际返回 `authorize_pending` 且用户完成授权后，拿到授权码再跑 `arkcli auth login --no-browser --code <授权码>` 完成登录（读 Phase 1 落盘的 PKCE/state 换 token）。`--code` **必须连 `--no-browser`**（单独写会报 `--code 仅在 --no-browser 模式下有效`）。
    - **两段必须同一运行环境**：Phase 1 落盘 `~/.arkcli/.sso-pending.json`、Phase 2 读它接力，**两条命令须共享同一 `HOME` / 同一持久化卷**（同一容器 / 开发机）；跨容器或跨 HOME 派发会让 Phase 2 报「没有待完成的…会话」。期间不要动 `~/.arkcli/`。
    - **flag 位置**：`--no-browser` / `--code` 注册在 `auth login`，并由 `volc-sso` 继承；两种入口都支持。Agent 示例统一用 `arkcli auth login --no-browser`，Phase 2 同时带 `--no-browser --code`。
-   - **出错恢复**：`会话过期(TTL 10min)` / `没有待完成的会话` → **重跑 Phase 1**（确保同一 HOME）；`base64 解码失败` / `state 不匹配(CSRF)` / token 交换瞬时失败 → pending 仍在盘，**TTL 内纠正后直接重试 Phase 2**（贴对当前 authorize_url 的码，必要时从同一 URL 重新授权拿新码），**不必**重跑 Phase 1。
+   - **原生 SSO 两段式出错恢复**：`会话过期(TTL 10min)` / `没有待完成的会话` → **重跑 Phase 1**（确保同一 HOME）；`base64 解码失败` / `state 不匹配(CSRF)` / token 交换瞬时失败 → pending 仍在盘，**TTL 内纠正后直接重试 Phase 2**（贴对当前 authorize_url 的码，必要时从同一 URL 重新授权拿新码），**不必**重跑 Phase 1。
    - 真人终端（TTY）下 `arkcli auth login --no-browser` 仍是一条命令交互式（打印 URL 后当场粘贴），行为不变。
 5. 用户明确要求挑选登录方式时，因 stdin 交互 agent 无法替用户选，让用户自己跑 `arkcli auth login`
 6. 只有在用户明确要求清理本地凭证时，才执行 `arkcli auth logout`
@@ -72,7 +72,7 @@ metadata:
 - `auth logout` 是破坏性操作，必须由用户明确提出
 - `auth status` 会对敏感字段做掩码，可直接用于排障，并会展示当前生效的 `project_name`
 - `auth login` 成功后会输出 `auth_method`；凭证存储位置是实现细节，不再回显路径
-- SSO 登录（`arkcli auth login volc-sso`）与 `auth apikey` 都会在选中 API Key 之后写入凭证存储；0.1.16 final clean-slate 模型: 整 arkcli 同一时间只 active 一个 identity, 新 SSO 跟旧 sub 不一致时清空所有 profile (含跨 tenant) 重建
+- 默认登录（`arkcli auth login`，broker 优先，必要时回退原生 SSO）与 `auth apikey` 都会在选中 API Key 之后写入凭证存储；0.1.16 final clean-slate 模型: 整 arkcli 同一时间只 active 一个 identity, 新 SSO 跟旧 sub 不一致时清空所有 profile (含跨 tenant) 重建
 - **API Key 必须按 profile 类型分池理解**：`platform` / `coding-plan` 个人版使用普通 API Key；`agent-plan` 个人版使用 `Scene=RealAgentPlanPersonal` 的专属 Key；`agent-plan-team` / `coding-plan-team` 使用 `GetSeatInfo` 返回的席位 Key。普通池里“有 Key”不能证明 Agent Plan/团队版 Key 可用。
 - TTY 首登发现普通池为空时会先询问是否创建；确认后只调用一次 `CreateApiKey`，再最多读 3 次状态。Agent Plan 专属记录存在但非 Active 时会询问是否轮转；确认后也只轮转一次、最多读 3 次状态。非 TTY、用户拒绝或无专属记录时绝不写。
 - TTY 首登中，如果用户选择的 profile 类型在 API Key 获取阶段报错（例如 Agent Plan 轮转后检查 3 次仍为 `Restricted`），CLI 会保留已选 region/project、从本轮候选中移除该失败类型，并重新让用户选择其他消费场景。失败类型不会再次 silent backfill，避免重复获取或二次轮转；这属于 profile 级重选，绝不会拿普通/Coding Plan Key 冒充 Agent Plan 专属 Key。
@@ -110,9 +110,9 @@ metadata:
 |------|------|
 | `arkcli auth status` | 查看当前认证状态（凭证健康度） |
 | `arkcli auth whoami` | 查看当前认证身份（用户名 / IAM 用户 ID / 账号 ID 等），脚本与 Skill 用 |
-| `arkcli auth login` | 交互式选择登录方式（火山 SSO 浏览器 / 火山 SSO 无浏览器） |
-| `arkcli auth login volc-sso` | 浏览器 SSO 登录 |
-| `arkcli auth login --no-browser` | 无浏览器 SSO（cross-device）。TTY：一条命令交互式粘贴；非 TTY（agent/沙箱）：Phase 1，打印 URL + `authorize_pending` JSON 后退出 |
+| `arkcli auth login` | 默认入口：auto 优先 broker，特定可用性错误时回退原生 SSO |
+| `arkcli auth login volc-sso` | 仅用户明确指定的原生火山 SSO / broker 诊断入口；不作默认推荐 |
+| `arkcli auth login --no-browser` | 无浏览器的 auto 登录，仍优先 broker；只有实际回退原生 SSO 才进入跨进程 Phase 1/2 |
 | `arkcli auth login --no-browser --code <授权码>` | 无浏览器 SSO **Phase 2**：把 base64 授权码喂回完成登录（agent/沙箱两段式的第二步） |
 <!-- AK/SK 通道 0.1.16 暂关; 恢复后取消下行注释 -->
 <!-- \| `arkcli auth login --access-key <ak> --secret-key <sk>` \| 非交互 AK/SK 登录 \| -->

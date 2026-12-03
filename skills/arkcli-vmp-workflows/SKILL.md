@@ -72,6 +72,16 @@ runs/<workflow>/<run-id>/
 
 飞书适配器见 [飞书集成](references/feishu.md)；宿主调度见 [定时执行](references/scheduler.md)。没有对应工具或权限时，输出可复制的消息/文档草稿，并明确“尚未发送”。
 
+## 定时任务（宿主）
+
+用户要求“每 N 小时/每天检查 last X”时，除常规冻结参数外：
+
+1. 创建前确认 project 的内部 ProjectName（不是展示名或近似名）和精确 EP ID 集合；有歧义先问用户。
+2. 冻结 `schedule`、`timezone`、`lookback/window`、`step`、`range`、`interval`、`duration`、指标和阈值。
+3. 创建后重新读取任务详情，逐项核对 project、EP、window、频率、时区和下次运行时间。
+4. 平台不支持用户要求的时间窗口或频率时，明确说明并让用户选择替代值；不能静默改成更大的窗口或更低的频率。
+5. 回读不一致时标记 `side_effect_failed`，保留创建回执，展示差异并给出修正步骤，不得宣称任务已按请求创建。
+
 ## 完成判据
 
 一个工作流只有同时满足以下条件才算完成：

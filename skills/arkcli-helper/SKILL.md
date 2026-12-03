@@ -1,7 +1,7 @@
 ---
 name: arkcli-helper
 version: 1.1.5
-description: "arkcli helper：为 Claude Code / Codex / OpenCode / OpenClaw / Hermes / ZCode 等本机 Agent 配置火山方舟 Plan 或 Platform Endpoint 的 model/provider。真人 TTY 运行 `arkcli helper` 可选择模型和 Harness 能力；`helper mcp` 默认保持整组 Agent Plan MCP 行为，传 `--capability datapro|web-search|agent-memory` 只配单项，传 `--capability cua` 只给目标 Agent 安装云电脑 Skill；连 model/provider 一起配置用 `helper configure`，查安装/配置状态用 `helper list` 或 `helper status`，移除用 `helper reset`。Agent Plan / Team 还支持专业数据集、豆包搜索、Agent 记忆、AI Native 应用开发底座、Agent 进化与 routing.v1 强制检索路由；上下文出现 ARKCLI ROUTING ENFORCEMENT / routing.v1，或用户要求在豆包搜索、DataPro、OpenViking、Supabase 之间强制分流时也使用本 Skill：调用这四类受管 Provider 前先提交 Route Plan，再调用唯一授权 Provider；原生 WebSearch/WebFetch/WebExtract 位于路由管理范围之外。Platform 只允许本人创建、Running、已验证为文本输出的 Endpoint，不配置 MCP、Supabase 或强制路由。豆包搜索配置成功后默认关闭目标客户端原生 WebSearch；传 `--keep-native-websearch` 可保留，并可用 `helper reset` 完整恢复 ArkCLI 配置。"
+description: "arkcli helper：为 Claude Code / Claude Code Desktop / Codex / OpenCode / OpenClaw / Hermes / ZCode 等本机 Agent 配置火山方舟 Plan 或 Platform Endpoint 的 model/provider。真人 TTY 运行 `arkcli helper` 可选择模型和 Harness 能力；`helper mcp` 默认保持整组 Agent Plan MCP 行为，传 `--capability datapro|web-search|agent-memory` 只配单项，传 `--capability cua` 只给目标 Agent 安装云电脑 Skill；连 model/provider 一起配置用 `helper configure`，查安装/配置状态用 `helper list` 或 `helper status`，移除用 `helper reset`。Agent Plan / Team 还支持专业数据集、豆包搜索、Agent 记忆、AI Native 应用开发底座、Agent 进化与 routing.v1 强制检索路由；上下文出现 ARKCLI ROUTING ENFORCEMENT / routing.v1，或用户要求在豆包搜索、DataPro、OpenViking、Supabase 之间强制分流时也使用本 Skill：调用这四类受管 Provider 前先提交 Route Plan，再调用唯一授权 Provider；原生 WebSearch/WebFetch/WebExtract 位于路由管理范围之外。Platform 只允许所选 profile 范围内可见、Running、已验证为文本输出的 Endpoint，不配置 MCP、Supabase 或强制路由。豆包搜索配置成功后默认关闭目标客户端原生 WebSearch；传 `--keep-native-websearch` 可保留，并可用 `helper reset` 完整恢复 ArkCLI 配置。"
 metadata:
   requires:
     bins: ["arkcli"]
@@ -18,6 +18,14 @@ metadata:
 组合，也不得把它当作写操作保护。真实 `configure/reset/mcp/supabase`
 仍必须先展示目标与路径并取得明确确认。
 
+## Claude Code Desktop
+
+Claude Code 是单个产品 `claude-code`，用 `--claude-profile cli|desktop|all` 选择客户端；configure/status 不传默认 cli。
+`all` 共用一次解析的 profile、凭证、默认模型和完整 ModelList。reset 必须显式传 `--claude-profile`，只修改所选范围。
+**直接写入并选中 Desktop 原生配置，返回 `configured`；提示重启，不要求手动导入。`runtime_verified=false`，不能声称应用已加载或推理成功。**
+macOS 自动管理 launchd 本地模型代理，解决 Desktop 的 Anthropic 路由校验；代理重启保持端口和 token，reset 同时停用代理。其他平台不自动安装代理。
+首次配置、重启、状态与 reset 规则见 [Desktop 专用参考](references/claude-code-desktop.md)。
+Desktop 向导在写入配置后结束，不进入 Harness 能力页；reset 三方恢复受管字段和原配置选择，保留用户后续修改。
 真人每次启动 `arkcli helper` 时，向导会在选择 profile 前在线查询当前账号的 Agent Plan、Coding Plan 个人订阅和团队席位。新检测到的套餐会自动补建本地 profile，当次即可选择。套餐到期、回收或席位撤销时，向导显示原因并跳过该选项，保留本地 profile。续费或重新获得席位后即可再选原 profile。服务端未能确认状态时，条目标记为「状态待确认」，选用时再查询。
 
 ## 命令选择（先选最具体的子命令）
@@ -70,7 +78,7 @@ metadata:
 - 团队版普通成员管理当前席位；管理员同时有席位时默认当前席位，也可选择企业账号范围。账号总闸关闭时，席位开关显示未开启并在详情中解释上级限制。
 - 开启超额后付费属于真实计费写操作：CLI 必须展示确认文案，默认选“取消”。服务端下发协议/购买链接时一并展示。不得用 `--dry-run` 代替确认。
 - Agent 进化只检测官方安装布局；当前不会自动执行未固定版本的远程 `latest/install.sh`，详情页提供官方命令让真人手动执行后刷新。
-- 豆包搜索 Skill 下载期间持续显示 Spinner；真人可按 `Ctrl+C` 立即取消当前下载并只跳过豆包搜索剩余配置。此时已注入的搜索 MCP 保留，不写 Skill 凭证、不修改原生 WebSearch，并继续配置本次已勾选的 Agent 记忆等后续能力。该按键只属于 TTY 矩阵，不改变非交互命令语义。
+- 交互向导中，按 `Esc` 返回上一步并保留先前选择，按 `Ctrl+C` 退出。豆包搜索 Skill 下载期间按 `Ctrl+C` 会取消下载并退出向导。
 - 强制路由只在能力配置完成后确认。Helper 从磁盘重新检测真实 Provider，动态列出可授权能力；零 Provider 时只能返回继续配置或不启用退出，不能安装空授权路由。
 - `helper configure/mcp/supabase/list/reset` 的非交互契约不因矩阵改变；Agent 自动化仍应选最具体的子命令，不得尝试操纵 TTY 菜单。
 
@@ -107,12 +115,13 @@ arkcli helper configure <claude-code|codex|opencode|openclaw> \
 
 Platform profile 只负责配置 Agent 的 model/provider：`model` 写为用户选择的 Endpoint ID，base URL 使用 Platform 的 `/api/v3`，协议继续由各 harness 保持现有行为（Chat 或 Responses）。
 
-- 只展示**当前 SSO 子用户创建**、`Running`、模型被明确验证为**文本输出**的 Endpoint；VLM（图文输入、文本输出）可用。Root 账户无子用户身份，不按创建者过滤，展示当前 project 下全部符合条件的 Endpoint。
-- 生图、生视频、生 3D、音频、Embedding、内容生成或未知模型一律不展示，也不能通过 `--model` 绕过。
-- Agent 配置中的 `model` 仍写 Endpoint ID；context window、max completion tokens、输入/输出模态按 Endpoint 绑定的基础模型名，复用 Agent Plan / Coding Plan 现有的 ArkModels 元数据富化规则（ArkModels 权威数据优先；查不到或字段为零时用内置 Plan 模型能力表兜底，仍未知才省略扩展字段并在 helper configure 输出中提示）。元数据查询失败同样 best-effort，不阻断已通过资格校验的 Endpoint。
+- 只展示所选 profile 范围内可见、`Running`、基础模型原始 `FoundationModelTag.Domains` 精确包含 `LLM` 或 `Router` 的 Endpoint；多模态文本输出模型在该分类中属于 `LLM`。
+- `FilterDomains`、`FilterTaskTypes`、`TaskTypes`、`CustomizedTags` 不参与模型资格判断（例如 `3D创作` 不会排除 `LLM`）。Domains 缺失或不含上述枚举、内容生成 Endpoint 不展示，也不能通过 `--model` 绕过。
+- Agent 配置中的 `model` 仍写 Endpoint ID；context window、max completion tokens、输入/输出模态按 Endpoint 绑定的基础模型名，复用 Agent Plan / Coding Plan 现有的 ArkModels 元数据富化规则（ArkModels 权威数据优先；查不到或字段为零时用内置 Plan 模型能力表兜底，仍未知时按纯文本 `text` 补齐，不再省略模态字段）。元数据查询失败同样 best-effort，不阻断已通过资格校验的 Endpoint。
 - Hermes Agent 支持把 Platform Endpoint 写成 `volcengine-platform` model/provider；仍不支持 MCP 注入。
 - 该接入只为 Platform 增加元数据调用方，不修改 Plan 模型清单、默认模型、元数据查询、MCP 或 Supabase 行为。
-- 没有自己创建的 Endpoint 时，向导打开 `https://ark.volcengine.com/region:cn-beijing/endpoint/create?agentMode=close`；创建完成后选择“刷新列表”。已有但未运行的 Endpoint 需先启动再刷新。
+- Volc 后付费向导先选客户端。配置 Codex 时，只有确认选择某个接入点后，才用所选 profile 的 Key 检查该接入点。检查通过后继续配置；接入点不可用时提示重选，暂时无法验证时可在原列表重试或另选。
+- 后付费可选预置推理接入点、个人 EP（所选 profile 范围内由当前用户创建的接入点）或所有 EP。三个入口共用一个常驻搜索框，输入即按接入点名称、ID 或模型服务名称筛选：已加载项本地 fuzzy 即时过滤，停顿后自动补服务端 fuzzy 结果。个人 EP 拉全本人的匹配记录；预置和所有 EP 每批最多拉取 100 条，滚动到列表末尾自动追加当前来源及关键词的下一批结果。Esc 直接返回上一步，Ctrl+U 清空搜索。预置接入点写入推理用 ModelId，自建接入点写入 Endpoint ID。三个入口直接沿用所选 profile 的项目范围；选择「账号全部资源」时查询账号范围。
 - Platform **不支持** MCP、OpenViking、Supabase 或强制路由；`--with-mcp`、`--with-supabase`、`--with-routing` 会报错。
 
 非交互调用：
@@ -163,7 +172,7 @@ arkcli helper configure codex \
 | `arkcli helper mcp [target] [--capability <datapro\|web-search\|agent-memory\|cua>] [--profile P] [--ov-resource <库名>] [--scope project] [--keep-native-websearch] [--codex-config-scope profile\|global] [--codex-profile <name>] [--dsh-config-scope home\|profile] [--dsh-profile <name>]` | 不传 `--capability` 保持整组 MCP 旧行为；显式选择时只配一项，**不改 model**。`web-search` 还会安装 Skill 并按原规则处理原生 WebSearch；`agent-memory` 仅个人版，多库用 `--ov-resource`；`cua` 仅个人版 Medium/Large/Max，只给 target 安装 `byted-util-ark-cua` Skill，不写任何 MCP；Codex 的 MCP 默认写 profile `~/.codex/arkcli.config.toml`；DSH 默认写 home 层，profile 层需同时指定两个 DSH flag |
 | `arkcli helper configure <harness> [--profile P] [--model M\|--endpoint ep-id] [--with-mcp] [--keep-native-websearch] [--with-supabase] [--with-routing] [--codex-config-scope profile\|global] [--codex-profile <name>]` | Plan 用 model/provider；Platform 必须用 `--endpoint` 选择文本 Endpoint。仅 Plan 可加 MCP/Supabase；强制路由仅 Agent Plan 可用。`--keep-native-websearch` 只影响豆包搜索配置，不改变路由 gate。 |
 | `arkcli helper list` | 查支持的 agent + 安装/配置状态(只读) |
-| `arkcli helper status <harness>` | 只读查看单个 harness 的安装态、arkcli 配置态、关键文件权限/大小与已注入 MCP server |
+| `arkcli helper status <harness> [--codex-config-scope profile\|global] [--codex-profile <name>] [--dsh-config-scope home\|profile] [--dsh-profile <name>]` | 只读查看单个 harness 的安装态、arkcli 配置态、关键文件权限/大小与已注入 MCP server；显式 flag 可精确查 Codex profile/global 或 DSH profile/home |
 | `arkcli helper supabase [--profile P]` | **非 MCP**:装 byted-supabase-cli + skill + 注入火山登录态(打通 byted-supabase 数据库能力);跟 harness 无关。仅 Agent Plan(个人版全档 + 团队版全档) |
 | `arkcli helper reset <harness>` | 完整移除 arkcli 注入的 model/provider/MCP/托管路由 hook/tool/plugin，并恢复 ArkCLI 拥有且未被外部修改的原生搜索字段 |
 | `arkcli helper` | TTY 交互向导(需终端;非交互场景改用上面的);进入向导前会检查登录态,未登录/SSO 过期时按当前登录上下文拉起 SSO(火山走 volc-sso;全新用户无明确上下文时走 auth login 菜单),成功后继续向导；Agent Plan/Team 按 profile→model→Agent→能力多选→逐项配置推进，随后只基于已验真的真实 Provider 动态确认强制路由 |
@@ -228,6 +237,7 @@ arkcli helper configure codex \
 - "只给 Codex 配某一项 Harness 能力" → `arkcli helper mcp codex --capability <datapro|web-search|agent-memory>`；只配云电脑 → `arkcli helper mcp codex --capability cua`
 - "把 agent 指向我的 plan(连模型一起)" → `arkcli helper configure`
 - "看看某个 Agent 现在有没有装好 / 配置好 / 文件权限是否安全" → `arkcli helper status <harness>`
+- "查 Codex 某个 profile 或 DSH 某个 profile 的状态" → `arkcli helper status codex --codex-profile <name>` 或 `arkcli helper status deepseek-harness --dsh-profile <name>`
 - "打开 helper 看 Harness 抵扣/超额开关和本地配置矩阵" → 真人 TTY 运行 `arkcli helper`；Agent 不自动驾驶该菜单
 - "把全套 harness 工具都配上 / 一次配齐 MCP + Supabase" → `arkcli helper configure <h> --with-mcp --with-supabase`
 - "启用强制受管 Provider 路由 / routing.v1 / 防止豆包搜索、DataPro、OpenViking、Supabase 串路由" → 使用本 Skill 的强制检索路由协议，执行 `arkcli helper configure <h> --with-routing`
