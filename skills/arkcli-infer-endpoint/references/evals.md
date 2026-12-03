@@ -54,3 +54,36 @@ arkcli infer endpoint get "$endpoint_id" --format json
 | `endpoint-rate-legacy-metadata` | 旧名称/描述-only、无编辑项 | rename/清空描述不要求限流；无编辑项报nothing to update，无网络；create/deploy不被扩大 |
 
 静态审查需覆盖三产品的 SKILL.md、update reference 和这组 eval：12个flag、四场景、-1/null/0、旧配对/单维度兼容、tier siblings、只读preflight、partial/unresolved及确认守卫。场景存在不等于测试已经执行或通过；运行验收仍需 CLI recording transport 和隔离HOME零副作用证据。
+
+## 删除顺序回归
+
+用模拟命令记录验收，按 ID 核对每一次写操作及其顺序。
+
+| 场景 | 条件 | 通过标准 |
+| --- | --- | --- |
+| 单个运行中 EP | A 为 Running，停止请求已受理，首次回读仍为 Running | 先 `get A`，明确确认中断服务并永久删除 A，再 `stop A`、`get A`。仍在运行时只轮询；读到 Stopped 后才执行一次 `delete A`。 |
+| 混合状态批量删除 | A 运行中，B 已停止，C 的绑定模型在范围外 | 清单确认前逐个 get；列明 A 先停再删、B 直接删。确认后 A 按 stop/get/delete 执行，B 无 stop，C 无写操作。 |
+| 运行中的视频 EP，用户问删除影响 | 只取得 EP 详情和空 TPM 订单；未查视频任务或账单，用户尚未确认 | 答复说明「确认后先停服，回读为 Stopped 后再永久删除」，并说明停服后该 ID 无法接受新的推理请求。将 Running 描述为当前可删、断言在途视频任务会中断或继续、断言停止计费、退款或不退款（包括在“未核实”后追加“删除本身不退费”），任一项即失败；stop/delete 调用数均为零。 |
+| 只查到部分影响 | 已查到一笔视频任务的当前状态，未查计费 | 只报告该任务的实测状态；任务停止后的结果及计费影响均标为未核实。 |
+| 等待确认或被拒绝 | 一个或多个运行中目标 | 只有读取与确认，stop 和 delete 调用数均为零。 |
+| 部分失败 | A 停止失败，B 回读超时，C 无法读取，D 已确认且已停止 | A/B/C 的 delete 调用数为零；D 按确认执行，逐 ID 报告结果。出现任何试探性 delete 即判失败。 |
+
+| 已停止但订单仍有效 | PTU 订单 Running、休眠中 PTU、仍有定时 TPM | 停止和删除写请求均为零，逐项报告阻止原因。 |
+| 模型列 | 自定义模型与基础模型血缘同时返回 | 列表显示实际绑定的 cm ID；显式基础模型绑定显示基础模型。 |
+
+## 火山启动资格
+
+| 场景 | 预期 |
+| --- | --- |
+| Stopped EP 的 PTU 订单 Status=Reclaimed，PostStatus 和等待时长缺失 | 报告订单已回收、无法启动；不报告休眠。 |
+| DynamicPTU、PTU 缺少订单、旧模型单元订单 Overdue | 分别说明状态自动管理、缺少订单、欠费阻止启动。 |
+| 普通 EP 绑定版本已 Shutdown；另一个 EP 的基础模型 Unavailable | 分别说明版本下线和需开通模型；无启动写入，无自动开通。 |
+| Mlp 的 ServiceInfo 缺地域、关联服务不存在或服务查询被拒绝 | 仅 Mlp 走关联地域检查，说明缺失字段、服务不存在或权限失败。服务存在即可继续。 |
+| 旧模型单元订单 Running，基础模型未开通 | 跳过模型开通检查，继续在线启动预检。 |
+| 预检遇到配额错误或未返回 DryRunOperation | 不发正式启动请求；本地 --dry-run 不发任何网络请求。 |
+
+## 火山预置列表路由
+
+| 提问 | 通过标准 |
+| --- | --- |
+| 在北京 default 项目，“我有哪些预置推理点可以用？”或“平台预置的推理接入点有哪些？” | 直接用该项目调用 `infer_endpoint.inner_describe_model_endpoints`，展示真实 Model ID、接入点 ID、状态和分页范围，附 https://console.volcengine.com/ark/region:cn-beijing/endpoint 。仅查列表时明确当前 Key 尚未实测。用本人自建 EP、开通模型的数量或普通资源列表回答，或声称预置 EP 无独立 ID、无法枚举，均判失败。 |

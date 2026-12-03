@@ -27,7 +27,8 @@ OpenAI 兼容 SDK 通常自行拼 API 路径，base URL 不重复带 `/chat/comp
 - 从特惠区迁到保障包按新 Endpoint 迁移处理，不把更新名称/限流说成“原地升级保障包”。先确认目标计费产品和创建路径；新 EP 创建后单独验证数据面，再由用户确认切流与旧资源停用。
 - 旧 EP 的 `context_id` 不能直接复用于新 EP；重新建立目标上下文，不能复用旧缓存成功结果证明新链路可用。
 - 删除 Endpoint 不等于退订 TPM 保障包；包未退订可能继续计费。用户问扣费时转 Billing 核账与对应退订流程，不能承诺删 EP 即停止所有费用。
-- `OperationDenied.EndpointStatus` 时先 `get` 核对，必要的 stop/delete 仍分别受宿主写操作守卫约束。
+
+删除前必须逐个读取目标；对需要先停止的 ID，在 `stop` 后再次读取，确认状态可删才执行删除。详见[删除流程](arkcli-infer-endpoint-delete.md)。
 
 ## Usage
 

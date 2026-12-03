@@ -23,7 +23,7 @@ Codex/DSH 新内置记录使用与 custom 相同的三方撤销规则：比较�
 ## 三方渠道订单首用签署
 
 抖店/移动商城等三方渠道购买的个人版 plan，在 `arkcli helper` / `helper configure`
-配置前会被数据协议签署闸门拦截——TTY 下走一屏式交互签署（数字键打开协议 · Space 勾选 · Enter 继续 · Esc 退出），
+配置前会被数据协议签署闸门拦截——TTY 下走一屏式交互签署（数字键打开协议 · Space 勾选 · Enter 继续 · Esc 返回上一步 · Ctrl+C 退出），
 非 TTY 硬拒 `plan_agreement_required`（`--yes` 不放行，逃生 env
 `ARKCLI_ALLOW_HEADLESS_PLAN_AGREEMENT=1`）。详见
 [`../../arkcli-plans/references/arkcli-plans-agreement-signing.md`](../../arkcli-plans/references/arkcli-plans-agreement-signing.md)。
@@ -326,7 +326,7 @@ DSH model/provider 写入还遵循以下 ownership 规则：`settings.yaml` 使�
 
 ## Platform Endpoint 配置
 
-Platform profile 不使用 Plan 模型列表，而是沿用 profile 的具体项目或账号全部资源范围，从预置、本人创建或全部可见接入点中选择，首项按接入点名称、ID 或模型服务名称搜索，默认和搜索结果均最多展示 10 项。只允许 `Running` 且基础模型原始 `FoundationModelTag.Domains` 精确包含 `LLM` 或 `Router` 的 Endpoint。多模态文本输出模型在该分类中属于 `LLM`；`FilterDomains`、`FilterTaskTypes`、`TaskTypes`、`CustomizedTags` 不参与判断。Domains 缺失或不含上述枚举时拒绝。
+Platform profile 不使用 Plan 模型列表，而是沿用 profile 的具体项目或账号全部资源范围，从预置、本人创建或全部可见接入点中选择，列表顶部常驻搜索框按接入点名称、ID 或模型服务名称搜索（已加载项本地 fuzzy 即时过滤，停顿后服务端 fuzzy 补全），个人 EP 拉全本人匹配项，预置和所有 EP 每批最多拉取 100 条、滚动到列表末尾自动加载下一批，Esc 直接返回上一步、Ctrl+U 清空搜索。只允许 `Running` 且基础模型原始 `FoundationModelTag.Domains` 精确包含 `LLM` 或 `Router` 的 Endpoint。多模态文本输出模型在该分类中属于 `LLM`；`FilterDomains`、`FilterTaskTypes`、`TaskTypes`、`CustomizedTags` 不参与判断。Domains 缺失或不含上述枚举时拒绝。
 
 ```bash
 arkcli helper configure codex \
@@ -379,7 +379,7 @@ arkcli helper configure codex \
 
 - `本次配置` 是用户操作意图，不是当前状态：`[✓]` 下一步重新配置，`[ ]` 本次不处理，`[-]` 没有本地适配器或当前 Agent/Plan 不支持。已配置能力仍可勾选并强制重跑。
 - 默认勾选全部可配置能力；用户可以逐项取消。“进入配置”要求至少一项，也可显式“跳过能力配置”。逐项配置页保留套餐抵扣/超额后付费的显式确认，不因默认勾选而自动开启计费开关。
-- 豆包搜索逐项配置先写搜索 MCP，再用持续 Spinner 安装 `byted-web-search` Skill。下载过慢时，真人按 `Ctrl+C` 只取消这次 Skill 下载：保留已经写好的搜索 MCP，跳过 Skill 凭证和原生 WebSearch 选择，并继续处理本次勾选的后续 Harness 能力。不得把该按键解释成退出整个 Helper，也不得显示“豆包搜索配置完成”。
+- 在豆包搜索 Skill 下载期间按 `Ctrl+C`，取消当前下载并退出向导。
 - 主矩阵只回答开关是否开启：启用为 `●`，其余（关闭、受上级限制、平台不支持）均为 `○ 未开启`；进入详情后再区分“受上级限制 / 不支持 / 开启中”。
 - 账号超额有效态必须同时满足 `AdminEnabledOverdraft && VendorAllowStatus`。管理员开关已写入、供应方尚未开通时显示“开启中”。
 - 团队席位抵扣受账号抵扣总闸限制；席位超额受账号超额有效态限制。普通成员不能修改企业账号总闸。

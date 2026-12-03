@@ -1,6 +1,6 @@
 ---
 name: arkcli-deploy
-version: 1.4.9
+version: 1.4.10
 description: "arkcli +deploy：明确指定型号创建接入点也由本 Skill 接管，包括 Retiring 型号；推荐过滤不替代指定目标的实际创建结果。普通创建推理接入点（Endpoint）的统一首选入口。用户说『创建/新建/create 一个 endpoint/接入点』或『部署/上线/deploy 某模型』时优先走这里；**但脚本化 / CI / 无护栏 / 原始 raw CRUD 创建是唯一例外，必须改走 `arkcli-infer-endpoint`，不能由本 skill 截获**。只有不命中该例外的普通创建，才在模型尚未选择、只给品牌/家族名，或当前轮只查询候选时进入本 skill 完成模型澄清；候选要用实时 search 返回的 `name` 与 `primary_version` 组合成可直接传给 `--model` 的完整 ID。对**已有** Endpoint 做获取/列表/启停/更新等全生命周期管理也走 arkcli-infer-endpoint；本 skill 只负责带产品护栏的一键创建。创建成功后会自动把多语言调用示例渲染到 ./ark-examples/<ep-id>/。反触发：TTS/ASR/语音模型不能 +deploy，只能转 models search 说明广场可搜但 arkcli 不支持 Endpoint 创建。"
 metadata:
   requires:
@@ -54,6 +54,8 @@ Endpoint 名称不阻塞只读候选查询；模型选定后再补名称并确�
 
 **新增 flag `--set-default <modality>`**: 部署成功后自动把新 endpoint 设为 active profile 该 modality (`text` / `image` / `video`) 的默认资源。仅在真实部署成功且用户明确传 modality 时生效；失败仅 stderr warn，不阻断部署主流程。详见 [`../arkcli-shared/references/profile-defaults.md`](../arkcli-shared/references/profile-defaults.md)。
 
+**创建前置：capability 检查**：模型唯一确定后、复述确认前，先执行一次 `arkcli infer endpoint capability get` 确认目标模型可部署与支持哪些部署形态——基础模型传 `--model <name> [--version <version>]`，自定义模型（`cm-*`）传 `--custom-model-id <cm-id>`，二者互斥。这是不依赖报错的先验检查，即使用户催促"直接建"也不跳过；查询失败原样报告，不把未知当可部署。详见 [`../arkcli-infer-endpoint/references/arkcli-infer-endpoint-capability.md`](../arkcli-infer-endpoint/references/arkcli-infer-endpoint-capability.md)。
+
 **写操作 + 计费**：`+deploy` 创建在线推理 Endpoint 是真实写操作，会产生计费资源。该工作流依赖在线探测，**不支持 `--dry-run`**；执行前必须与用户显式确认最终参数。
 
 **模型开通是独立计费写动作，非交互环境一律不自动开通**：若目标基础模型尚未开通，`+deploy` 会触发"开通模型"（账号级计费写）。**在 agent / CI / 管道这类非 TTY 环境，开通被硬拒——`--yes` 也不放行**（`--yes` 只在真人交互终端里用于跳过 `[y/N]`）。命中时 CLI 返回 `model_activation_required` + console 链接，你**必须结束本轮、把"开通（计费）"这件事连同链接交还给真人**，由真人在交互终端确认或在网页 console 开通。**严禁自己补 `--yes` / `echo Y` / 设 `ARKCLI_ALLOW_HEADLESS_ACTIVATION` 替用户开通**——你打印一句"请确认"然后同一轮自己加 `--yes` 跑掉，等于没问。`ARKCLI_ALLOW_HEADLESS_ACTIVATION=1` 只留给真·无人值守自动化（CI 流水线），不是 agent 该设的。
@@ -93,7 +95,7 @@ Endpoint 名称不阻塞只读候选查询；模型选定后再补名称并确�
 ## 路由判断
 
 - 用户要创建 / 部署 Endpoint，但模型缺失或只有品牌 / 家族名 → **仍路由到本 `arkcli-deploy` skill**，按上节执行一次实时只读查询并让用户选择；不要直接创建
-- 用户已有模型 ID + 想正式部署 → 复述 `model/name/region`；确认后执行 `arkcli +deploy --name <ep> --model <id>`
+- 用户已有模型 ID + 想正式部署 → 先 `arkcli infer endpoint capability get` 做创建前置（`cm-*` 用 `--custom-model-id`），再复述 `model/name/region`；确认后执行 `arkcli +deploy --name <ep> --model <id>`
 - 用户要部署 / 接入语音模型，或模型名看起来是 `*-tts-*` / `*-asr-*` / `seedasr-*` → 转 [`arkcli-models`](../arkcli-models/SKILL.md) 说明"只支持广场检索，不支持 Endpoint 创建"
 - 用户传入自定义模型 ID（`cm-xxxxx`）时，真实创建前会先查是否已有引用该自定义模型且状态为 `Running` 的 Endpoint；若有则直接复用并输出已有 `endpoint-id`，不会再创建第二个计费资源。该在线复用决策也是 `+deploy` 无法提供可靠离线 Client Preview 的原因之一
 - 用户语气紧急要求"立刻创建" → **不要跳过确认**，复述 `model/name/region`

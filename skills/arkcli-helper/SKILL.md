@@ -78,7 +78,7 @@ Desktop 向导在写入配置后结束，不进入 Harness 能力页；reset 三
 - 团队版普通成员管理当前席位；管理员同时有席位时默认当前席位，也可选择企业账号范围。账号总闸关闭时，席位开关显示未开启并在详情中解释上级限制。
 - 开启超额后付费属于真实计费写操作：CLI 必须展示确认文案，默认选“取消”。服务端下发协议/购买链接时一并展示。不得用 `--dry-run` 代替确认。
 - Agent 进化只检测官方安装布局；当前不会自动执行未固定版本的远程 `latest/install.sh`，详情页提供官方命令让真人手动执行后刷新。
-- 豆包搜索 Skill 下载期间持续显示 Spinner；真人可按 `Ctrl+C` 立即取消当前下载并只跳过豆包搜索剩余配置。此时已注入的搜索 MCP 保留，不写 Skill 凭证、不修改原生 WebSearch，并继续配置本次已勾选的 Agent 记忆等后续能力。该按键只属于 TTY 矩阵，不改变非交互命令语义。
+- 交互向导中，按 `Esc` 返回上一步并保留先前选择，按 `Ctrl+C` 退出。豆包搜索 Skill 下载期间按 `Ctrl+C` 会取消下载并退出向导。
 - 强制路由只在能力配置完成后确认。Helper 从磁盘重新检测真实 Provider，动态列出可授权能力；零 Provider 时只能返回继续配置或不启用退出，不能安装空授权路由。
 - `helper configure/mcp/supabase/list/reset` 的非交互契约不因矩阵改变；Agent 自动化仍应选最具体的子命令，不得尝试操纵 TTY 菜单。
 
@@ -120,8 +120,8 @@ Platform profile 只负责配置 Agent 的 model/provider：`model` 写为用户
 - Agent 配置中的 `model` 仍写 Endpoint ID；context window、max completion tokens、输入/输出模态按 Endpoint 绑定的基础模型名，复用 Agent Plan / Coding Plan 现有的 ArkModels 元数据富化规则（ArkModels 权威数据优先；查不到或字段为零时用内置 Plan 模型能力表兜底，仍未知时按纯文本 `text` 补齐，不再省略模态字段）。元数据查询失败同样 best-effort，不阻断已通过资格校验的 Endpoint。
 - Hermes Agent 支持把 Platform Endpoint 写成 `volcengine-platform` model/provider；仍不支持 MCP 注入。
 - 该接入只为 Platform 增加元数据调用方，不修改 Plan 模型清单、默认模型、元数据查询、MCP 或 Supabase 行为。
-- Volc 后付费向导先选客户端。配置 Codex 时，首屏及每次搜索使用所选 profile 的 Key 发起少量按量计费的 Responses 请求。明确拒绝 Responses 或明确不支持微调 EP 的候选会隐藏；限流、超时等结果保留。
-- 后付费可选预置推理接入点、个人 EP（所选 profile 范围内由当前用户创建的接入点）或所有 EP。三个入口的搜索均在首项，首屏和搜索结果各最多列出 10 项。输入接入点名称、ID 或模型服务名称发起新查询，查找更多请细化关键词。预置接入点写入推理用 ModelId，自建接入点写入 Endpoint ID。三个入口直接沿用所选 profile 的项目范围；选择「账号全部资源」时查询账号范围。
+- Volc 后付费向导先选客户端。配置 Codex 时，只有确认选择某个接入点后，才用所选 profile 的 Key 检查该接入点。检查通过后继续配置；接入点不可用时提示重选，暂时无法验证时可在原列表重试或另选。
+- 后付费可选预置推理接入点、个人 EP（所选 profile 范围内由当前用户创建的接入点）或所有 EP。三个入口共用一个常驻搜索框，输入即按接入点名称、ID 或模型服务名称筛选：已加载项本地 fuzzy 即时过滤，停顿后自动补服务端 fuzzy 结果。个人 EP 拉全本人的匹配记录；预置和所有 EP 每批最多拉取 100 条，滚动到列表末尾自动追加当前来源及关键词的下一批结果。Esc 直接返回上一步，Ctrl+U 清空搜索。预置接入点写入推理用 ModelId，自建接入点写入 Endpoint ID。三个入口直接沿用所选 profile 的项目范围；选择「账号全部资源」时查询账号范围。
 - Platform **不支持** MCP、OpenViking、Supabase 或强制路由；`--with-mcp`、`--with-supabase`、`--with-routing` 会报错。
 
 非交互调用：

@@ -2,6 +2,18 @@
 
 List infer endpoint endpoints
 
+## 火山预置推理接入点
+
+“我有哪些预置推理点可以用”直接查询用户指定的项目或当前 profile 已选定的项目。账号全量 profile 下显式传入用户指定的项目；未指定具体项目时如实说明当前范围。答复附上[控制台「在线推理 → 预置推理接入点」](https://console.volcengine.com/ark/region:cn-beijing/endpoint)。
+
+例如，北京区 `default` 项目的第一页：
+
+```bash
+arkcli api infer_endpoint.inner_describe_model_endpoints --params '{"ProjectName":"default","PageNumber":1,"PageSize":100}'
+```
+
+从 `Result.Items` 读取 `ModelId`（Model ID）、`Id`（接入点 ID）、`Status`，保留对应项目。根据 `Result.TotalCount` 和实际返回条数继续翻页；只展示样例时注明总数和展示数。该清单对应项目下调用过的预置推理服务。模型开通清单、普通 EP 的创建者及用量统计均不能替代这个接口。仅做列表查询时，用“项目可见”“状态 Running”等实际字段描述，当前 Key 的调用能力标明尚未实测。
+
 ## 全量盘点与导出
 
 - “我的”保留对应产品支持的本人范围；“账号所有在用”才按账号范围列 `--status Running --page-all --page-size 100`。不要因为本人范围空而自动改成全账号。

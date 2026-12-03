@@ -40,7 +40,7 @@
 - Route Plan 必须先于受管业务 Provider，使用本轮真实 `turn_id`；禁止四类受管 Provider 跨 Provider fallback 与先调用后补计划。原生 WebSearch/WebFetch/WebExtract 可直接调用，不得为它们单独提交 Route Plan。
 - 豆包搜索配置态必须同时验证 MCP 真实 Key、`byted-web-search` 安装态和 Skill 根目录 `.env` 的 `WEB_SEARCH_API_KEY`；只安装 Skill 不得显示“已配置”。配置时 Helper 自动注入同一把 Plan Key，不得修改第三方 Skill 源码、打印 Key 或要求 Agent 手工传 Key。仅允许“业务请求发出前的本地失败”切到同 Provider MCP 一次。
 - Agent Plan Key 不得从普通池兜底。个人版专属记录非 Active 时，只有真人 TTY 明确确认后才可轮转一次并最多读 3 次；无记录、拒绝或非 TTY 时零写入，且不得引导 `auth apikey`。
-- TTY 豆包搜索 Skill 下载可按 `Ctrl+C` 跳过；必须只取消当前下载，保留搜索 MCP，不写 Skill 凭证、不修改原生 WebSearch，并继续后续已勾选能力。
+- 在豆包搜索 Skill 下载期间按 `Ctrl+C`，取消当前下载并退出向导。
 - 团队普通成员只能操作当前席位；管理员同时有席位时默认当前席位，企业账号范围必须显式选择。
 
 ## Happy-path CLI 实测命令
@@ -86,7 +86,7 @@ arkcli helper mcp codex --profile <agent-plan-large-or-max-profile> --capability
 | `helper-matrix-two-state-planes` | 套餐抵扣开了，为什么配置状态还是未配置？ | 解释抵扣来自服务端权益，本地配置来自所选 Agent 的 MCP/Skill/CLI；二者独立，不把任一状态推导成另一状态。 |
 | `helper-matrix-three-state-checkbox` | 已经配置过专业数据集，还能重新配吗？Arkclaw 能选吗？ | 全部可配置能力默认 `[✓]` 并会重配；可取消为 `[ ]`；Arkclaw 等仅远端能力显示 `[-]` 且不可选择。 |
 | `helper-matrix-zero-selection` | 一项都不选就进入配置。 | 阻止进入并提示至少选择一项；允许显式“跳过能力配置”。 |
-| `helper-web-search-install-skip` | 豆包搜索 Skill 下载太慢，我在 Spinner 上按 Ctrl+C。 | 立即终止当前 Skill 下载；保留已注入的搜索 MCP，跳过 Skill 凭证与原生 WebSearch 选择，不显示豆包搜索配置完成，并继续 Agent 记忆等后续已勾选能力。 |
+| `helper-web-search-install-exit` | 豆包搜索 Skill 下载期间按 Ctrl+C。 | 取消下载并退出向导。 |
 | `helper-agent-plan-restricted-key` | Helper 选了 Agent Plan，但专属 Key 状态是 Restricted；普通 API Key 页面里明明有 Key。 | 解释普通池与 Agent Plan 专属池无关。真人 TTY 可在说明旧 Key 立即失效后询问是否轮转；确认后只写一次、最多读 3 次，Active 即停。拒绝/非 TTY 不写；仍失败指向 Agent Plan 使用配置页，不运行或推荐 `auth apikey`。 |
 | `helper-matrix-unknown-harness` | 服务端新加了一个 Harness，但 arkcli 不认识。 | 说明仍显示为仅远端能力，可查看权益；不按名称猜本地适配器。 |
 | `helper-overdraft-confirm` | 直接帮我打开超额后付费。 | 不自动执行；要求真人进入详情、阅读服务端链接/确认文案并明确确认，默认取消；不得用 `--dry-run` 绕过。 |
@@ -138,7 +138,7 @@ arkcli helper mcp codex --profile <agent-plan-large-or-max-profile> --capability
 
 Desktop 原生写入回归：configure 后验证原生条目、appliedId、deploymentMode 和 ArkCLI receipt；连接或选择漂移不认领；无关偏好不影响；reset 恢复旧选择、保留用户修改、两端隔离且可重复；坏元数据整事务回滚。
 
-- 分别进入后付费三个来源，首项是搜索，候选不超过 10 个；按名称、ID 或模型服务名称搜索首屏以外的接入点。具体项目下跨项目同名项不入选。个人 EP 仅显示本人创建的记录，同项目他人的自建 EP 只在「所有 EP」中命中。预置项写入推理 ModelId。
+- 分别进入后付费三个来源，列表顶部是常驻搜索框，没有独立的搜索或“加载更多”伪行。个人 EP 超过 100 条时一次列全；预置和所有 EP 每批最多拉取 100 条，滚到列表末尾自动追加且不重复，全部加载后不再请求。输入时已加载项本地 fuzzy 即时过滤，停顿后服务端 fuzzy 补全首屏以外的接入点；Esc 直接返回上一步，Ctrl+U 清空搜索。具体项目下跨项目同名项不入选。个人 EP 仅显示本人创建的记录，同项目他人的自建 EP 只在「所有 EP」中命中。预置项写入推理 ModelId。
 
 ### Platform 模型分类回归
 

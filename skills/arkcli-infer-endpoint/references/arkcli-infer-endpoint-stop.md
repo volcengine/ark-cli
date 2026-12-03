@@ -2,6 +2,8 @@
 
 Stop an infer endpoint endpoint
 
+为删除而停止运行中 Endpoint 时，先让用户确认「停止服务并永久删除」和具体 ID。`stop` 成功后执行 `arkcli infer endpoint get <endpoint-id> --format json`，回读确认可删后再继续。详见[删除流程](arkcli-infer-endpoint-delete.md)。
+
 ## Usage
 
 ```bash
