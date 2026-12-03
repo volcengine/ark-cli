@@ -76,7 +76,7 @@ arkcli usage stats --start <YYYY-MM-DD> --apikey-suffix d9bcce38dab0
 ### --mine 行为细节
 
 **火山：**
-- **要求 SSO 子用户登录**：root 账号或 AK/SK 登录会拒绝执行（会引导你重新 `arkcli auth login volc-sso`）
+- **要求 SSO 子用户登录**：root 账号或 AK/SK 登录会拒绝执行（会引导你重新 `arkcli auth login`）
 - **互斥规则**：`--mine --mine-by=endpoint` 与 `--endpoint` 互斥；`--mine --mine-by=apikey` 与 `--apikey` / `--apikey-suffix` 互斥
 - **`--mine-by=endpoint`**：通过 `sys:ark:createdBy` Tag 拉出我创建的全部 Endpoint，单次请求合并查（强制 `--page-all`）
   - 成功返回空 `records` 且 `data_count=0`，或明确没有本人 Endpoint 时，保留其他条件改查 `arkcli usage stats <日期参数> --mine --mine-by=apikey` 一次；这不证明本人没有其他调用。
@@ -173,7 +173,7 @@ JSON 格式：
 
 | 错误 | 原因 | 处理方式 |
 |------|------|---------|
-| `not logged in` | 未认证 | 运行 `arkcli auth login volc-sso` 重新建立 Volc 身份 |
+| `not logged in` | 未认证 | 运行 `arkcli auth login` 重新建立 Volc 身份 |
 | `AuthFailure` / 401 | AK/SK 或 SSO token 无效 | 重新登录 |
 | 时间范围超过 31 天 | API 限制 | 拆分为多次查询 |
 | 返回空 records | 当前范围未返回匹配数据；不等于权限正常或用量必为零 | 核对时间、身份和过滤条件；保留用户指定范围，扩大范围前先确认，不自动去掉过滤 |

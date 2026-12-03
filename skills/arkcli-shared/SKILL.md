@@ -115,7 +115,8 @@ arkcli profile use <name>                                    # 切换默认 prof
 |---|---|---|
 | 试用模型 / 快速验证效果 | `auth` → `resources` / `models`（可选）→ [`+chat`](../arkcli-chat/SKILL.md) / [`+gen`](../arkcli-gen/SKILL.md) | Plan lane 用模型名；Platform lane 用 Endpoint |
 | 专项多模态理解（转写/抽取/字幕/框目标…） | `auth` → [`+understand`](../arkcli-understand/SKILL.md) | 有明确产出形态时走 understand，不是 chat |
-| 语音合成 / TTS / 配音 / 朗读 | [`arkcli-gen`](../arkcli-gen/SKILL.md) 的 `+gen --modality audio` | 火山 Agent Plan 个人版/企业版的 seed-tts-2.0；原生 ASR 使用 `+understand asr/asr-align --audio-protocol ws-bidirectional|ws-unidirectional` |
+| 语音合成 / 纯文本 TTS / 朗读 | [`arkcli-gen`](../arkcli-gen/SKILL.md) 的 `+gen --modality audio --model doubao-seed-tts-2.0` | 火山 Agent Plan 个人版/企业版的 seed-tts-2.0；原生 ASR 使用 `+understand asr/asr-align --audio-protocol ws-bidirectional|ws-unidirectional` |
+| 配音 / 人声分离 / 参考音频或多模态素材生成音频 | [`arkcli-gen`](../arkcli-gen/SKILL.md) 的 Seed Audio 路径：`+gen --modality audio` + `references/audio.md` | model / contract / endpoint 决定 lane；公开模型 ID 与 `ep-*` 均可 |
 | 正式接入 / 稳定调用 | `auth` → `models` → [`infer endpoint list`](../arkcli-infer-endpoint/SKILL.md) → 没有就 [`+deploy`](../arkcli-deploy/SKILL.md) | 核心资源是 Endpoint，不是 +chat/+gen |
 | 模型精调 / SFT / LoRA / DPO / RL / 训练任务 / `mcj-*` | `auth` → [`arkcli-train-finetune`](../arkcli-train-finetune/SKILL.md) | **控制面 SSO/STS**；不是 `+chat`/`+gen`，也不走 Agent Plan 数据面；数据走 TOS 或 `--train-file` 自动上传 |
 | 排查存量调用 / 看消耗 | `auth` → [`usage`](../arkcli-usage/SKILL.md) | — |
@@ -127,7 +128,7 @@ arkcli profile use <name>                                    # 切换默认 prof
 - **列 / 绑 / 分 / 轮换席位 APIKey** → [`arkcli-plans`](../arkcli-plans/SKILL.md)；**用 / 消耗 / 还剩多少额度** → [`arkcli-usage`](../arkcli-usage/SKILL.md)
 - profile **写操作**（create/use/set-default/keys）→ [`arkcli-profile`](../arkcli-profile/SKILL.md)；配置**排障 / 老 yaml** → [`arkcli-config`](../arkcli-config/SKILL.md)
 - 开放式带图**对话** → `+chat`；**生成**图/视频 → `+gen`；有产出形态的**理解** → `+understand`
-- **语音合成 / TTS / 配音 / 朗读**：Agent Plan 个人版/企业版走 [`arkcli-gen`](../arkcli-gen/SKILL.md) 的 `+gen --modality audio`，执行前读其 `references/arkcli-gen-audio.md`。该命令使用已绑定 profile 的个人版专属 Key 或企业版席位 Key，不创建 Endpoint。原生 ASR 和打轴使用 `+understand asr/asr-align --audio-protocol ws-bidirectional|ws-unidirectional`，执行前读取 Understand 的语音 reference。其他广场语音模型只做发现。
+- **语音合成 / 纯文本 TTS / 朗读**：Agent Plan 个人版/企业版走 [`arkcli-gen`](../arkcli-gen/SKILL.md) 的 `+gen --modality audio --model doubao-seed-tts-2.0`，执行前读其 `references/arkcli-gen-audio.md`。**配音 / 人声分离 / 参考音频或多模态素材生成音频**走同一 `+gen --modality audio` 的 Seed Audio 路径，执行前读 `references/audio.md`；由 model / contract / endpoint 决定 lane。TTS 使用已绑定 profile 的个人版专属 Key 或企业版席位 Key，不创建 Endpoint。原生 ASR 和打轴使用 `+understand asr/asr-align --audio-protocol ws-bidirectional|ws-unidirectional`，执行前读取 Understand 的语音 reference。其他广场语音模型只做发现。
 
 **命令选择顺序**（始终按此）：
 
@@ -144,10 +145,10 @@ arkcli profile use <name>                                    # 切换默认 prof
 
 1. 先运行 `arkcli auth status`；已登录就继续目标命令
 2. 未登录 / 凭证失效：保持当前编译产品，按其认证 Skill 选择登录命令，不靠 Profile 推断或切换产品
-   - **火山**：直接 Bash 执行 `arkcli auth login volc-sso`
-   - 执行前一句话告知用户"检测到未登录，正在启动 SSO 登录，请在浏览器完成授权"；Bash 调用设 `timeout=600000`（10 分钟）；成功后立即回到原始任务，不要停在 auth 结果
-   - SSO 同时覆盖控制面 BFF 和数据面，所以默认走 SSO；**AK/SK 登录通道 0.1.16 暂关**。CI / agent / 沙箱（非 TTY）走 `arkcli auth login --no-browser` **两段式**：Phase 1 跑它拿 `authorize_pending` JSON 里的 `authorize_url` 转发给用户，待其浏览器授权后回粘 base64 授权码，再跑 `arkcli auth login --no-browser --code <授权码>` 完成（细节见 [`../arkcli-auth/SKILL.md`](../arkcli-auth/SKILL.md)）。**不要**在非 TTY 直接指望它阻塞等粘贴（旧版会 `EOF` 崩）
-   - 启动 SSO 失败（无浏览器 / `open` 失败 / 端口占用 / 超时）→ 不原地重试，把 stderr 原样贴回用户、请其手动在终端登录后回来
+   - **火山**：直接 Bash 执行 `arkcli auth login`，默认 auto 优先 broker。
+   - 执行前一句话告知用户"检测到未登录，正在启动登录，请按 CLI 提示完成授权"；Bash 调用设 `timeout=600000`（10 分钟）；成功后立即回到原始任务，不要停在 auth 结果。
+   - CI / agent / 沙箱无浏览器时使用 `arkcli auth login --no-browser`，仍走 auto 优先 broker；它不是显式选择原生 SSO 两段式。按 CLI 实际返回的授权提示与后续命令继续，不预设要回粘 base64 授权码。**AK/SK 登录通道 0.1.16 暂关**。
+   - 启动登录失败 → 不原地重试或擅自切换登录方式，向用户反馈脱敏错误；无浏览器时使用上述 `--no-browser` 入口，其他情况按认证 Skill 排障。
    - 登录流程细节、whoami、apikey 选择见 [`../arkcli-auth/SKILL.md`](../arkcli-auth/SKILL.md)
 
 **追加闸门 / 错误恢复**（命中才读，避免常驻）：
@@ -221,7 +222,7 @@ arkcli profile use <name>                                    # 切换默认 prof
 - 不要把中间步骤当最终结果；登录、查模型、切 profile 完成后应回到用户原始任务
 - 不要在业务 skill 里重复共享规则；共享规则统一以本 skill（及其 references）为准
 - 不要一概声称“试用不需要 Endpoint”：Plan lane 使用模型名，Platform lane 必须使用 Endpoint。按 [`references/execution-context.md`](references/execution-context.md) 判断；正式接入仍走 `+deploy`
-- 广场可搜不证明某语音模型可调用。已实现的 TTS 入口为火山 Agent Plan 个人版/企业版 `+gen --modality audio`；不要把它扩展为 Platform、Coding Plan、Endpoint 或语音模型 usage 能力；原生 ASR 另走 `+understand` 的 WS 契约。
+- 广场可搜不证明某语音模型可调用。已实现的音频入口包括 Agent Plan TTS（`+gen --modality audio --model doubao-seed-tts-2.0`）与 Seed Audio（公开模型 ID 或 `ep-*`，按 contract 路由）；不要把 TTS 入口扩展为 Platform、Coding Plan、Endpoint 或语音模型 usage 能力；原生 ASR 另走 `+understand` 的 WS 契约。
 - 语音生成按 `arkcli-gen` 的 `+gen --modality audio` 契约；其他未封装语音能力只说明支持边界，不擅自创建资源或改 Key。
 - 不要给业务命令增加临时 Project/Region override；根命令已删除 `--project-name` 与 `--region`。持久上下文通过 `arkcli profile create/use` 管理，单次切换使用 `--profile`。
 

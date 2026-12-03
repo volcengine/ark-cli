@@ -4,6 +4,8 @@ Vision / Ultra 视觉创作类型见 [Vision Agent](vision-agent.md)：有独立
 
 `--base-agent` 是基座类型，不是 `agent-...` 资源 ID。create / `+new-agent` 支持此参数；get/list/versions 的 JSON/YAML 保留 `BaseAgent`，table 显示 `base_agent`。`+new-agent --fork` 保留源类型，显式 `--base-agent` 才覆盖；旧响应缺少该字段时不臆造类型。update 和 Session override 不支持切换基座类型。
 
+`--base-agent codex` / `--base-agent deepseek-harness` 选择新运行时；输入别名 `deepseekharness` 会规范为 `deepseek-harness`。create、update 与 `+new-agent` 支持 `--base-agent-runtime '<JSON/YAML 对象>'` 或 `@file`，对应 TOP `BaseAgentRuntime` / Open `base_agent_runtime`。原生配置键和大整数保真；`{}` 清空，更新时省略/null 保留服务端配置。运行时配置读回与 Agent Fork 保留；新运行时省略 tools 时由服务端选择默认，显式 `tools:[]` 仍保留。禁止给这些引擎注入旧 Loop 工具集或自动切换引擎。CodexRuntime 开白、平台固定配置及 DSH preset 限制由服务端校验；如失败，保留真实错误与 RequestId，不自动申请开白。
+
 ## 创建 Agent SOP
 
 用户说“创建一个 XXX agent / 智能体”时按下面链路执行，不要只拼一个 `agent create`。

@@ -39,8 +39,8 @@
 
 ### Agent 判定规则
 
-1. 默认认为控制面走 SSO/STS（最常见态）。先看 `auth status` 的 `auth_method` 再决策，不要先发命令看 fallback。
-2. 看到 `requires Volc SSO STS` 报错 → STS 缺失 / refresh 失败，转 [`../SKILL.md`](../SKILL.md) 引导 `arkcli auth login volc-sso`，**不要原地重试、也不要指望它回落长效 AK/SK**（不会）。
+1. 默认认为控制面走按 identity 来源选择的 STS（broker 走 ExchangeSTS，原生 SSO 走自己的 refresh）。先看 `auth status` 的 `auth_method` 和 `control_plane_auth` 再决策；旧版 `auth_method=sso` 不能区分 broker。
+2. 看到 `requires Volc SSO STS` 报错 → STS 缺失 / refresh 失败，转 [`../SKILL.md`](../SKILL.md) 引导 `arkcli auth login`，**不要原地重试、也不要指望它回落长效 AK/SK**（不会）。
 4. 只有当 `auth_method=aksk`（确实无 SSO、专配了长效 AK/SK）时才按长效 AK/SK 态思考；这是小众场景，别默认往这上面套。
    - `auth_method=sts` 不是"未登录",是 STS-only 身份 (source=ve 借用本机 ve CLI 登录态 / init-volc 云开发机 STS 注入); 控制面能跑, `--mine` 也支持 (走 `hasInitVolcSTSIdentity` 判据),不要引导用户重登。
 5. 不要把 `arkcli api` 当绕过认证约束的后门——它走同一套客户端，认证态不对照样被拒。
@@ -78,7 +78,7 @@ error: arkruntime.create_responses: Error code: 403 - {"code":"AccessDenied","me
 
 1. **自动同步后端 key**：当 key 来源是 profile.yaml（没被 env/flag 覆盖，见下方 caveat），agent 可**自动执行一次** `arkcli profile apikey refresh` —— 以后端为 SSOT 把当前 profile 的 key 池拉新，并自动把失效的 default 校正到有效 key（详见 [`../../arkcli-profile/references/arkcli-profile-keys.md`](../../arkcli-profile/references/arkcli-profile-keys.md)）。refresh 是幂等、低风险的同步，只改当前 profile 的 `available_api_keys` / `default_api_key`，**允许 agent 自动跑**，不必先问用户。
 2. **重试原命令一次**。成功 → 自愈完成，回原始任务，不要停在 refresh 结果上。
-3. 仍失败，或 `keys refresh` 自身报控制面鉴权失败（= SSO / 身份过期，不是 key 同步问题）→ 引导 `arkcli auth login volc-sso` 重登。
+3. 仍失败，或 `keys refresh` 自身报控制面鉴权失败（= SSO / 身份过期，不是 key 同步问题）→ 引导 `arkcli auth login` 重登。
 4. refresh 后 key 池有多把、但默认那把不对 → `arkcli profile apikey use <序号>`。只有 `platform` / `coding-plan` 个人版使用普通 API Key 池时，才可以让用户亲自执行 `arkcli auth apikey` 交互选择；该命令不会读取或修复 Agent Plan 专属 Key，也不会读取团队席位 Key，不能把它的 `saved=true` 当成 Plan Key 已恢复。
 
 **⚠️ 自愈前必看的 caveat：**

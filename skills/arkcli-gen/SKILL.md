@@ -1,7 +1,7 @@
 ---
 name: arkcli-gen
-version: 2.1.4
-description: "火山方舟 Ark 图片/视频生成与编辑入口及 Agent Plan 个人版/企业版 HTTP/WS TTS 语音合成，包括对已交付媒体的后续修改和保留规格验收。支持 profile 默认资源与临时 API Key/Base URL/Endpoint；显式 Endpoint 不受当前 plan profile 误导。图片同步返回，视频异步轮询。"
+version: 2.2.1
+description: "火山方舟 Ark 图片/视频/音频生成与编辑入口，含 Agent Plan 个人版/企业版 HTTP/WS TTS 语音合成与 Seed Audio 1.5 同步音频生成（公开模型 ID 或 ep- 接入点；POST /contents/generations，request_id 不是 task id），包括对已交付媒体的后续修改和保留规格验收。支持 profile 默认资源与临时 API Key/Base URL/Endpoint；显式 Endpoint 不受当前 plan profile 误导。图片与音频同步返回，视频异步轮询。"
 metadata:
   requires:
     bins: ["arkcli"]
@@ -12,7 +12,14 @@ metadata:
 
 **CRITICAL — 开始前 MUST 先用 Read 工具读取 [`../arkcli-shared/SKILL.md`](../arkcli-shared/SKILL.md)（认证闸门、模型查找回退、共享安全规则）。**
 
-**语音合成分支**：支持 HTTP、WS 单向/双向 TTS、增量文本流、比特率、情绪强度和字幕。TTS、配音、朗读使用 `arkcli +gen --modality audio <text>`；先读 [`references/arkcli-gen-audio.md`](references/arkcli-gen-audio.md)。该分支使用火山 Agent Plan 个人版或企业版 profile，音频参数与执行顺序见该参考；图片/视频按下文 Resources 和模型目录流程执行。只预览时直接执行叶子的 `--dry-run`，无需在线鉴权查询。
+**语音分支**：`--modality audio` 有两条路径，先按用户目标分流，再读对应参考——参数、产物与计费都不通用。
+
+| 用户目标 | 命令形态 | 参考 |
+| --- | --- | --- |
+| 朗读、播报、只要人声 | `+gen --modality audio --model doubao-seed-tts-2.0 <text>`，走 Agent Plan 个人版/企业版 profile | [`references/arkcli-gen-audio.md`](references/arkcli-gen-audio.md) |
+| 对白+音效+配乐、参考音频/图片/视频、人声分离、视频配音 | `+gen --modality audio --model <公开模型 ID 或 ep-*> ...` | [`references/audio.md`](references/audio.md) |
+
+TTS 与 Seed Audio 的字段、枚举、范围、默认值与短 flag 均由 `gencontract` 从官方文档编译，`models get` 展示同一份 `supported_params` 投影；未注册短 flag 的文档字段用 `--param` 访问。图片/视频按下文 Resources 和模型目录流程执行。只预览时直接执行叶子的 `--dry-run`，无需在线鉴权查询。
 
 
 **CRITICAL — 真实生成是工作流，不是猜一条命令：按 `Step 1 → Step 2 → 必要时 Step 2.5 → Step 3` 执行。用户只要求 `--dry-run` 时例外：全程本地，不先跑在线 Resources / Models / Usage 准入；在线未知项保留 `unresolved`。执行前务必读 [`references/arkcli-gen.md`](references/arkcli-gen.md)。**
@@ -31,7 +38,7 @@ metadata:
 先把用户要求拆成可验收项，再按资源、能力、整批预算、执行、成品检查推进。执行前读取
 [`references/intent-and-validation.md`](references/intent-and-validation.md)：它约定不完整意图的默认值、
 参数组合、凭证错误分流和成品验收。参数表是候选能力，不代表每个模型都支持。
-用户已明确要图片或视频时，生成命令显式带 `--modality image|video`；不要让名称解析覆盖用户意图。
+用户已明确要图片、视频或音频时，生成命令显式带 `--modality image|video|audio`；不要让名称解析覆盖用户意图。
 只使用用户本轮提供或明确授权复用的素材；不得从历史目录、旧任务或相似文件名擅自加入额外参考图/视频。
 
 ### 前置缺口一次汇报
@@ -99,12 +106,14 @@ explicit --modality > output_modalities > task types > unknown
 
 - 直接传版本化模型 ID 时，读取 ArkModels 返回的 `output_modalities`；缺失时再读取 FoundationModel 的 `task_types` / `filter_task_types`。
 - 传 `ep-*` 时，先读取 Endpoint 的 `ModelReference.FoundationModel(name, version)`，再精确匹配同版本模型的上述结构化元数据。
-- **模型名与 DisplayName 只用于定位模型，不参与模态判断**。不要从 `seedream`、`seedance` 或任何国内/海外品牌前缀推断 image/video。
-- 结构化元数据缺失或互相冲突时返回 `unknown`，提示用户显式传 `--modality image|video`；禁止静默猜测。
+- **模型名与 DisplayName 只用于定位模型，不参与模态判断**。不要从 `seedream`、`seedance` 或任何国内/海外品牌前缀推断 image/video；音频同样由 model / contract / endpoint metadata 决定，flag 和名称不切换 lane。
+- 音频与视频共用 `/contents/generations` 路径族：能力路由先读 `output_modalities`（audio 优先于为旧模型保留的视频 API-support 兜底）；同一模型同时声明音/视频输出时返回 `audio_or_video` 之类组合标签，必须由用户显式 `--modality` 选边。
+- **Seed Audio 1.5 支持公开模型 ID 或 `ep-*`**：Volc 为 `doubao-seed-audio-1-5-261128`，BytePlus 为 `dola-seed-audio-1-5-261128`；模型 ID 由公开模型目录解析，Endpoint 调用会核对绑定模型元数据，查不到或不声明 audio 输出即 fail-closed 拒绝。
+- 结构化元数据缺失或互相冲突时返回 `unknown`，提示用户显式传 `--modality image|video|audio`；禁止静默猜测。
 - `+gen --dry-run` 是纯本地 Client Preview：不读取 Endpoint/模型元数据、不调用
   生成 API，也不下载或打开文件。显式 `--modality` 最可靠；已知
-  `seedream`/`seedance` 模型名可本地判断，其他模型或 Endpoint 必须显式传
-  `--modality image|video`。在线才能补齐的执行上下文会以 `unresolved` 和
+  `seedream`/`seedance` 模型名可本地判断（**音频由 contract / endpoint metadata 判断**），其他模型或 Endpoint 必须显式传
+  `--modality image|video|audio`。在线才能补齐的执行上下文会以 `unresolved` 和
   `fidelity=partial` 明示。
 - 一次预览请求只执行一次 `arkcli +gen ... --dry-run`。成功返回 `preview.v1` 后立即交付并停止；直接从该响应解释 `steps`、`unresolved`、`fidelity` 和显式
   参数。禁止随后再跑 `+gen --help`、删改 flag 重试、或重复同一 dry-run 来“确认”
@@ -114,8 +123,12 @@ explicit --modality > output_modalities > task types > unknown
 
 - "生成一张图" / "文生图" / "画一个 X"
 - "生成一个视频" / "文生视频"
-- 图生图 / image-edit / 加参考图；图生视频(I2V)；参考视频(R2V)；参考音频
+- 图生图 / image-edit / 加参考图；图生视频(I2V)；参考视频(R2V)；参考音频（视频任务）
 - "用这张图当首帧生成视频" / "保持这个参考视频的运动"
+- **音频生成（详见 [`references/audio.md`](references/audio.md)）**：
+  文生语音(T2A)、参考音色/参考图/参考视频生成音频、`separate:` 人声分离、
+  `dubbing:` 视频配音——统一 `--modality audio`，**同步返回**；音频生成支持
+  公开模型 ID 或 `ep-*` 接入点；参数由音频 API 文档契约校验
 
 ## 视频输入角色速查（首帧 / 首尾帧 / 多参考）
 
@@ -275,10 +288,13 @@ arkcli +gen --model "$MODEL" --input @ref.jpg "<prompt>"
 | **视频** | **异步**：立即返回 `task_id` + `status: queued` | `queued` **不是失败**。用 `arkcli gen get <task_id> --open` 轮询到 `succeeded`——**这次 `gen get` 会顺手把产物下载到本地并回带 `local_path`**（默认 CWD，`<task-id>.mp4`），`--open` 让成品直接在用户桌面弹出（你是 agent，非 TTY，不加就只有路径）；不必再手动 curl `output_url`；**不要**因为没拿到视频就重提 `+gen`（会建新任务） |
 | 视频 + `--wait` | 同步：阻塞到完成再返回，**但超过 `--timeout`（默认 10m）就放弃** | `arkcli +gen ... --wait --open`，直接拿 `output_url` / `local_path` 并弹出成品。**长视频先调大 `--timeout`**（如 `--timeout 30m`）：实测 seedance-2.0 近半数请求 10m 内渲不完；撞上限时返回的是「任务仍在跑 + task id」而**不是失败**，继续 `gen get <task-id>` 轮询即可，**别重跑 `+gen`** |
 | **图片** | **同步**：直接返回 `output_url` + `local_path` | `arkcli +gen ... --open` 让图片直接弹给用户看 |
+| **音频** | **同步**：`POST /contents/generations` 内联返回全部音轨/配音视频/字幕，自动落盘 | 返回的 `request_id` **不是 task id**，没有轮询/`gen get`；任务分类看 `task_type`（T2A/参考生成/分离/配音），多产物命名与 flag 矩阵见 [`references/audio.md`](references/audio.md)。给真人交付默认同样加 `--open` |
 
 > **⚠️ 行为变更（2.0）**：视频任务默认已从"自动等待完成"改为"提交即返回 task_id"。需要旧的同步阻塞行为，显式加 `--wait`。
 >
 > **⚠️ `--wait` 有上限**：它最多阻塞 `--timeout`（默认 10m），到点即返回。视频渲染常常更久（实测 seedance-2.0 近半数超过 10m），所以**长视频请显式 `--timeout 30m`**。到点返回的 JSON 是 `type: timeout` + **带 task id** 的错误——这**不是生成失败**，任务仍在服务端渲染；按 hint 里的 `gen get <task-id>` 继续轮询，**绝不重跑 `+gen`**（会另建一个计费任务）。
+>
+> **音频没有异步生命周期**：人声分离、视频配音也是同步接口；不要对音频结果执行 `gen get/list/delete`，失败后修正参数重发（一次新的计费生成）。
 
 ### 已有 task 的脚本轮询契约
 
@@ -295,6 +311,7 @@ arkcli +gen --model "$MODEL" --input @ref.jpg "<prompt>"
 - 用户要一步到位出图/视频 → 走本工作流（Step 1→2→3）
 - 用户还没定模型 → Step 1 `resources list` 列当前 profile 候选；模型族不确定 → 转 [`../arkcli-models/SKILL.md`](../arkcli-models/SKILL.md)
 - 图生图 / 参考素材 → Step 3 加 `--input @<file>`（可重复）
+- Seed Audio / 参考音色 / 人声分离 / 视频配音 → `--modality audio`，规则与 flag 矩阵见 [`references/audio.md`](references/audio.md)；分离用 `--input 'separate:@song.mp3'`，配音用 `--input 'dubbing:@clip.mp4' --target-language ja`（配音**无 prompt**），音频同步返回、无 task 可轮询；支持公开模型 ID 或 `ep-*` 接入点
 - 视频生成后"没看到视频" → 多半是异步 `queued`，用 `arkcli gen get <task_id> --open` 轮询；轮到 `succeeded` 那次会自动下载到本地（看返回的 `local_path`）并弹出成品，别重提
 - **给真人出图/视频默认加 `--open`** → 你是 agent（非 TTY），不加用户只能看到路径、看不到成品；只有"别打开/脚本里/批量 >4 张"才省略或 `--no-open`
 - 视频续写 → `reference_video` 接受本地 `@<path>`（CLI 自动上传 TOS 后以预签名 URL 提交）或 `https://...`；本地素材上传要求账号已开通 TOS，未开通会在提交前失败并给出开通入口。ratio 逐值服从精确模型/EP 的 `supported_params`，不无条件强制 `adaptive`
@@ -312,8 +329,12 @@ arkcli +gen --model "$MODEL" --input @ref.jpg "<prompt>"
 | "不带水印/不要水印/关闭水印" | 查明支持后显式 `--watermark=false`；省略可能采用服务端默认值，裸 `--watermark` 表示 true |
 | "强制执行/跳过校验/我知道不支持但想试一下" | `arkcli +gen --force` |
 | "连贯多张/按顺序/统一风格/连续图片" | 先区分多张独立文件与一张多格图；多文件在能力支持时用 `--image-count N --sequential auto`，不可使用缺值的裸 `--sequential` |
-| "我之前的任务/生成历史/任务列表/任务状态" | `arkcli gen list`（列出所有异步生成任务） |
-| "那个任务跑完没/查进度/查状态" | `arkcli gen get <task_id>`
+| "我之前的任务/生成历史/任务列表/任务状态" | `arkcli gen list`（列出所有异步生成任务；**音频同步返回，不在任务列表里**） |
+| "那个任务跑完没/查进度/查状态" | `arkcli gen get <task_id>`（仅异步视频任务；音频的 `request_id` 不能用于此命令） |
+| "念出来/纯文本 TTS/朗读/用这个音色说话" | `arkcli +gen --modality audio --model doubao-seed-tts-2.0 [--speaker <id>] "<文本>"`，详见 [`references/arkcli-gen-audio.md`](references/arkcli-gen-audio.md) |
+| "参考音频生成/多模态素材生成音频/用参考里的声音说话" | `arkcli +gen --modality audio --model doubao-seed-audio-1-5-261128 --input @ref.wav "<文本>"`，详见 [`references/audio.md`](references/audio.md) |
+| "分离人声/提取伴奏/去掉人声" | `arkcli +gen --modality audio --input 'separate:@song.mp3' "<prompt>"`，多音轨按 `<request_id>-<name>.wav` 落盘 |
+| "视频配音/翻译成日语/译配/加字幕" | `arkcli +gen --modality audio --input 'dubbing:@clip.mp4' --target-language ja --include video_url --include subtitles.srt`（不传 prompt） |
 
 ## 命令一览
 
@@ -322,7 +343,8 @@ arkcli +gen --model "$MODEL" --input @ref.jpg "<prompt>"
 | `arkcli resources list --modality image\|video` | **Step 1** — 当前 profile 可用模型/EP |
 | `arkcli resources resolve <endpoint-id>` | **Step 1（显式 EP）** — 权威解析模态、工作流与 region |
 | [`arkcli models get <model> --transform supported_params`](../arkcli-models/SKILL.md) | **Step 2** — 查模型可用参数 |
-| [`arkcli +gen`](references/arkcli-gen.md) | **Step 3** — 按可用参数生成 |
+| [`arkcli +gen`](references/arkcli-gen.md) | **Step 3** — 按可用参数生成（图片/视频） |
+| [`arkcli +gen --modality audio`](references/audio.md) | **Step 3** — 音频生成（公开模型 ID 或 ep- 接入点）：T2A / 参考生成 / 人声分离 / 视频配音（同步） |
 | [`arkcli +gen --stream`](references/image-stream.md) | 图片任务流式 NDJSON 输出 |
 | [`arkcli gen get <task-id>`](references/gen-meta.md) | **Step 4** — 轮询/查询异步视频任务 |
 | [`arkcli gen list`](references/gen-meta.md) | 列出/过滤异步生成任务 |
@@ -346,3 +368,4 @@ arkcli +gen --model "$MODEL" --input @ref.jpg "<prompt>"
 - [arkcli-shared](../arkcli-shared/SKILL.md) — 认证和全局参数（必读）
 - [arkcli-models](../arkcli-models/SKILL.md) — Step 2 模型查询/`supported_params` 详解
 - [references/arkcli-gen.md](references/arkcli-gen.md) — `+gen` 全参数 + 多模态 + 异步语义
+- [references/audio.md](references/audio.md) — `+gen --modality audio`：公开模型 ID 或 ep- 接入点的同步音频任务矩阵、音色/分离/配音 flag、多产物落盘契约

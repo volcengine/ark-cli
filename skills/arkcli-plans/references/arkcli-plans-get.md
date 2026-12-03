@@ -93,7 +93,7 @@ arkcli plans get
 
 | 错误 | 原因 | 处理 |
 |------|------|------|
-| `plans get: ark: API error: AuthFailure` | 未认证 / token 过期 | `arkcli auth login volc-sso` |
+| `plans get: ark: API error: AuthFailure` | 未认证 / token 过期 | `arkcli auth login` |
 | 输出 `{"plans":[]}` | 当前账号没有任何套餐 | 用 `plans buy` 下单或检查账号是否切换 |
 
 ## 注意事项

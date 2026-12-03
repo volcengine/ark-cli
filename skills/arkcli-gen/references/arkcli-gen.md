@@ -7,6 +7,8 @@
 图片/视频生成的执行层文档（`+gen` 全参数）。**这是三步工作流的第 3 步**；完整工作流（① `resources list` 查 profile 资源或 `resources resolve` 解析显式 Endpoint → ② 模型名用 `models get` 查 supported_params → ③ `+gen` 生成）见 [`../SKILL.md`](../SKILL.md)。
 
 > **⚠️ 视频任务默认异步**：提交即返回 `task_id`（`status: queued`），用 `arkcli gen get <task_id>` 轮询；要同步阻塞加 `--wait`（**有上限**，最多 `--timeout`，默认 10m）。图片任务同步返回。
+>
+> **🔊 音频任务**：model/contract 命中 audio 后走**同步** `POST /contents/generations`（T2A / 参考生成 / `separate:` 人声分离 / `dubbing:` 视频配音），响应内联返回，`request_id` 不是 task id，`gen get/list/delete` 不适用。Seed Audio 1.5 支持公开模型 ID（Volc `doubao-seed-audio-1-5-261128`、BytePlus `dola-seed-audio-1-5-261128`）或 `ep-*`，参数由音频 API 文档契约校验。完整任务矩阵、音频专属 flag、多产物落盘契约见 [`audio.md`](audio.md)。注意区分：`--modality audio` 是模态约束；`--generate-audio` 只用于**视频**任务的配乐生成。Agent Plan TTS 必须显式命中其模型/alias，见 [`arkcli-gen-audio.md`](arkcli-gen-audio.md)。
 
 ## 命令
 
@@ -190,8 +192,8 @@ arkcli +gen --model ep-... --api-key '<temporary-key>' "一只柴犬奔跑"
 |------|------|------|------|
 | `<prompt>` | 是 | positional | 生成提示词（位置参数，放在命令最后） |
 | `--model` | 否：可 fallback 到 active profile 的 `Resources.<modality>.Default` | string | 本次 Profile/凭证兼容的调用 ID：套餐合法别名、当前数据面允许的模型 ID 或 `ep-*`。能力查询规范名不能替换收费路径中的调用 ID。默认为空时先 `resources list`；一次生成不自动设置 default。 |
-| `--modality` | 见说明 | string | 生成模态：`image` 或 `video`。真实调用按 `显式值 > ArkModels output_modalities > FoundationModel task types > unknown` 解析；Client Preview 不联网，按 `显式值 > 已知 seedream/seedance 名称 > unknown` 本地判断，未知模型或 Endpoint 必须显式指定 |
-| `--input` | 否 | string（可重复） | 参考素材引用，按出现顺序进入 content[]。本地文件用 `@<path>`，远程使用 `https://...` / `tos://...`。Agent 生成命令优先用 SDK 完整角色名：`first_frame:` `last_frame:` `reference_image:` `reference_video:` `reference_audio:`；`first:` `last:` `ref:` `none:` 是 CLI 别名，会补出对应 wire role（`ref:` 按素材类型落成 `reference_image`/`reference_video`/`reference_audio`）。只有**完全不带前缀**才留空 role、由服务端按位置推断；裸 `@<path>` 只在单图 I2V 且模型接受位置推断时使用，不能用来表达多参考。带视频的请求里，视频必须显式 `reference_video`，同请求内的图片也必须带 role，否则整条请求被数据面 400 拒绝。首帧/首尾帧与多参考是否可混用以精确模型的 `supported_params` / `description` 为准；Seedance 2.0 实测互斥。**重要**：本地文件（图/视频/音频）统一上传到 TOS 后以预签名 https URL 提交，后端在提交时抓取；`tos://<bucket>/<key>` 会被原地签名。上传要求账号已开通 TOS，未开通时提交前失败并提示 `tos_not_activated`。**图片任务**折叠为 image union；**视频任务**按用户意图显式标注角色 |
+| `--modality` | 见说明 | string | 生成模态：`image` / `video` / `audio`。model / contract 决定 modality 和执行后端；`--modality` 只做一致性校验。未传模型时读取 profile 默认资源。Seed Audio 支持公开模型 ID 或 `ep-*`，参数和 lane 由 contract 决定，不由 audio flag 推断 |
+| `--input` | 否 | string（可重复） | 参考素材引用，按出现顺序进入 content[]。本地文件用 `@<path>`，远程使用 `https://...` / `tos://...`，音色用 `speaker://<id>` 或 `--speaker`。Agent 生成命令优先用 SDK 完整角色名：`first_frame:` `last_frame:` `reference_image:` `reference_video:` `reference_audio:`；`first:` `last:` `ref:` `none:` 是 CLI 别名，会补出对应 wire role（`ref:` 按素材类型落成 `reference_image`/`reference_video`/`reference_audio`）。**音频任务专属**：`separate:`（人声分离，恰好一个音频）、`dubbing:`（视频配音，恰好一个视频）。只有**完全不带前缀**才留空 role、由服务端按位置推断；裸 `@<path>` 只在单图 I2V 且模型接受位置推断时使用，不能用来表达多参考。带视频的请求里，视频必须显式 `reference_video`，同请求内的图片也必须带 role，否则整条请求被数据面 400 拒绝。首帧/首尾帧与多参考是否可混用以精确模型的 `supported_params` / `description` 为准；Seedance 2.0 实测互斥。**重要**：本地文件（图/视频/音频）统一上传到 TOS 后以预签名 https URL 提交，后端在提交时抓取；`tos://<bucket>/<key>` 会被原地签名。上传要求账号已开通 TOS，未开通时提交前失败并提示 `tos_not_activated`。**图片任务**折叠为 image union；**视频任务**按用户意图显式标注角色；**音频任务**按 [`audio.md`](audio.md) 的 role 矩阵选任务 |
 | `--inline-local` | 否 | bool | 把本地 `--input` 文件退回 base64 data URL 内联，不走 TOS 上传。**只对图片有效**：内联图片参考实测生效；视频/音频则被数据面**直接拒绝**（HTTP 400，`reference_video must be provided as a web url`，任务不会创建）。用于 TOS 不可用或刻意避免上传的场景，不要作为默认 |
 | `--name` | 否 | string | 可读任务名覆盖；不能作为服务端幂等键，也不能依赖 `gen list` 按名称恢复 task ID |
 | `--version` | 否 | string | 模型版本覆盖 |
@@ -207,7 +209,10 @@ arkcli +gen --model ep-... --api-key '<temporary-key>' "一只柴犬奔跑"
 | `--generate-audio` | 否 | bool | 是否同步生成音频（视频任务） |
 | `--guidance-scale` | 否 | float | 图片任务的 classifier-free guidance scale，如 `7.5` |
 | `--optimize-prompt` | 否 | bool | 图片任务：启用服务端 prompt 优化 |
-| `--output-format` | 否 | string | 图片输出格式：`jpeg` 或 `png` |
+| `--output-format` | 否 | string | 图片输出格式：`jpeg` 或 `png`。**音频任务**：`wav`（默认）/ `mp3` / `pcm` / `ogg_opus`（选 ogg_opus 时若显式指定采样率则只能 48000 Hz；省略采样率时服务端决定），见 [`audio.md`](audio.md) |
+| `--speaker` | 否 | string（可重复） | **音频任务**：精品/克隆音色 ID（可不带 `speaker://` 前缀）；与音频文件共享 6 个参考槽位 |
+| `--sample-rate` / `--speech-rate` / `--loudness-rate` / `--pitch-rate` | 否 | int | **音频任务**：采样率枚举与速率范围/适用任务见 [`audio.md`](audio.md)；视频任务忽略 |
+| `--target-language` / `--glossary` / `--include` | 否 | string / string slice | **音频任务**：仅视频配音使用的目标语言（必填；源语言由服务端自动检测）、`src=target` 术语表与额外产物（video_url / subtitles*）；见 [`audio.md`](audio.md) |
 | `--response-format` | 否 | string | 图片响应格式：`url`（默认）或 `b64_json`（直接返回 base64 编码图片，不存 URL） |
 | `--prompt-thinking` | 否 | string | 图片任务：prompt 优化思考模式 `auto` / `enabled` / `disabled`（仅在 `--optimize-prompt=true` 时生效） |
 | `--prompt-mode` | 否 | string | 图片任务：prompt 优化执行模式 `standard` / `fast` |

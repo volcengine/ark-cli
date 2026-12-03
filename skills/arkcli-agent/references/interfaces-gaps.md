@@ -26,7 +26,7 @@
 - Session 创建、`+new session`、`+iterate` 已支持 `AgentWithOverrides` / Environment overrides；对应快捷参数是 `--agent-overrides` 和 `--environment-overrides`，底层仍直联 OpenTOP，不走 BFF。
 - Credential ENV 与 OAuth 换签已支持：ENV 通过 `Auth.Type=environment_variable`、`SecretName`、`SecretValue`、`Networking`，OAuth 换签通过 `Auth.Refresh`；敏感值支持 `@file`。
 - Skill 搜索走无需鉴权的 SkillHub V1 `GET /v1/skills`，只映射 `query`、`pageNumber`、`pageSize`、`sourceType` 和 `keywords`；custom skill 创建 zip 走数据面 `POST /api/v3/skills`，避免 TOP 大小限制；custom Skill 的版本更新、删除、查询和下载走 OpenTOP Skill/SkillVersion actions。
-- Files API 已有 `list/get/upload/wait/delete`；`session resources add --path` 可自动 upload -> wait active -> mount。
+- Files API 已有 `list/get/upload/wait/delete/download`；`session resources add --path` 可自动 upload -> wait active -> mount。`session artifacts list/export` 固定查询 `purpose=agent` 并支持分页与本地内容交付；任意沙箱读取和工作区归档走 [Session 任务流程](session-files.md#产物下载与工作区交付)，没有公开直读 API。
 - Event send 已支持 `--events` 数组、text/tool confirmation，以及 `--image` / `--document` 多模态便捷参数：file ID 可直接发送，本地路径或 `@file` 会自动上传 Files API、等待 active 后发送。参数互斥与事件格式见 [events-chat.md](events-chat.md)。
 - Session events/list/stream、threads/list/get 走数据面直联，不依赖 ArkBFF。
 - Session 主体列表已对齐 `ListSessionsForTop`：`--agent-id` 发送 `AgentIds`，`--page/--limit` 发送 `PageNumber/PageSize`，`--page-all` 使用页码连续拉取。
@@ -37,6 +37,16 @@
 - 火山新建 Agent 不传 `--tool` 时发送 `agent_toolset_20260916`，含 bash/read/write/edit/glob/grep/web_fetch/web_search；传 `--tool` 时按完整数组全量覆盖。旧版本不自动升级；BytePlus 默认仍为 `agent_toolset_20260701`。
 
 ## Channel（火山）
+
+### 豆包工作伙伴
+
+仅火山提供以下流程，BytePlus 不开放此 provider。先使用 `agent channel workmates auth start [--channel-id <id>]`，返回 AuthorizationId、AuthorizeUrl、ExpireIn、PollInterval；授权入口由用户打开完成，不自动授权或发布。按返回间隔有界执行 `auth status --authorization-id <id>`；已有 Channel 用 `auth status --channel-id <id>`。两种 ID 必须且只能提供一种；pending 不重复 start，succeeded 才表示授权成功。
+
+创建前目录查询用 `agent channel workmates users --authorization-id <id> --keyword <text>` 或 `departments`；已有 Channel 改用 `--channel-id`。分页使用 `--page-size 1..100`、`--page-token <NextPageToken>` 和 `--all`，不是 Channel list 的 page。游标只能沿用同一身份和关键词；保留 UserId/DepartmentId/OwnerUserId 字符串精度。
+
+创建沿用 `agent channel create --file ./channel.json --provider doubao_workmates --authorization-id <id>`，映射 `DoubaoWorkmates.AuthorizationId`。服务端解析发布者身份；不手填 UAT、owner 或飞书 AppSecret。Policy 使用此 provider 的 Visibility/Admins/Entries；更新仍遵循 ConfigVersion 和子对象替换规则。连接状态 pending/connected/failed 与授权状态分开核对，不用 Feishu 的 validate/app config 流程处理工作伙伴。
+
+授权响应含临时私密句柄和链接，仅用于当前操作，不贴到报告或持久化日志；CLI 已屏蔽这些请求/响应的调试正文。auth start 和 channel create 的预览不请求服务端。AuthorizationId 不是幂等键；结果不明时先回查，不重复创建。
 
 Channel 将飞书机器人消息路由到 Managed Agent Session，不是 CLI 自己监听飞书，也不是普通 Session 的别名。本节新命令仅在火山产品提供。
 
