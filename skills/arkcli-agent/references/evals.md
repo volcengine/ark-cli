@@ -203,6 +203,7 @@
 - create 超时无 ID，或 wait completed 但只读到输出文件列表：前者先核对已有任务、不重复创建；后者只报告完成与文件元数据，未读内容不得声称内容验证通过。
 ## Vision 类型与配置保真
 
+- 直接 create（flag / 文件 / stdin）或 fork 在模型开通检查/CreateAgent 失败：仅精确匹配 GenMedia 主模型后补开白诊断；模型或版本不可见给出申请链接，查询失败说明未知，保留原错误类型/退出码/RequestId，不重复创建或自动申请。目录失败、不匹配、模型可见时不误判；成功路径、BYOK、非火山和 preview 不新增开白查询。
 - Vision 查询返回 `model_access.status=requires_whitelist`：说明是当前账号的模型/版本可见性问题，展示该项申请链接与模型 ID，不建议 agent activate/models activate 替代开白，不自动提交申请或替换模型。
 - Vision 查询返回 `unknown` 或旧版本缺少 model_access：不把未知当作未开白或已开白，区分查询失败与正常空结果。visible 也不声称已完成模型计费开通或推理验证。
 
