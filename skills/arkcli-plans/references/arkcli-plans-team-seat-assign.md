@@ -6,8 +6,6 @@
 
 把 Agent Plan / Coding Plan 企业版席位绑定到 IAM 子用户。同一 Action 同时支持两种企业版（agent-plan-team / coding-plan-team），服务端按 SeatID 反推套餐线，**不需要 Scene**。
 
-> **存量/白名单：** Coding Plan 企业版仅存量/白名单客户可分配席位；Volc 已停止 CLI 购买和续费。
-
 ## 不知道员工的精确 UserID 怎么办
 
 如果你只知道员工用户名（或前缀），先用 `arkcli iam userid` 反查：

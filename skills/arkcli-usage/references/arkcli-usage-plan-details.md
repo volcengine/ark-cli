@@ -1,6 +1,6 @@
 # usage plan-details
 
-> **硬边界：本命令仅支持 `agent-plan` / `agent-plan-team` / `agent-plan-team-shared-pool`。Coding Plan 问题不得调本命令，也不得改跑 `usage stats` 后把 platform / Endpoint Token 统计表述成 Coding Plan 套餐明细；只能用 `arkcli usage plan --product coding-plan`（团队版用 `--product coding-plan-team`）返回 quota 快照，并向用户说明当前没有按模型时序明细能力。**
+> **硬边界：本命令仅支持 `agent-plan` / `agent-plan-team`。Coding Plan 问题不得调本命令，也不得改跑 `usage stats` 后把 platform / Endpoint Token 统计表述成 Coding Plan 套餐明细；只能用 `arkcli usage plan --product coding-plan`（团队版用 `--product coding-plan-team`）返回 quota 快照，并向用户说明当前没有按模型时序明细能力。**
 
 > **前置条件：** 先阅读 [`../arkcli-shared/SKILL.md`](../../arkcli-shared/SKILL.md) 了解认证、全局参数和安全规则。
 
@@ -11,7 +11,7 @@
 >
 > 用户问「我哪个模型用得最多 / 套餐内用了多少 / 套餐外又用了多少」走 plan-details;问"还剩多少额度"走 plan。
 
-查询 AgentPlan 套餐的 Model / Harness 调用明细时间序列。**支持个人版 (默认) + 团队版 + 共享包**。CodingPlan 后端没暴露按模型的明细 API,传 `coding-plan` 类 product 直接 ErrValidation。
+查询 AgentPlan 套餐的 Model / Harness 调用明细时间序列。**支持个人版 (默认) + 团队版**(`--product=agent-plan-team`)。CodingPlan 后端没暴露按模型的明细 API,传 `coding-plan` 类 product 直接 ErrValidation。
 
 ## 命令
 
@@ -42,12 +42,6 @@ arkcli usage plan-details --product agent-plan-team --all-seats
 # Admin server-side 按子用户过滤 (后端 Filter,跟 --all-seats 配套用最方便)
 arkcli usage plan-details --product agent-plan-team --all-seats --seat-user-name alice
 arkcli usage plan-details --product agent-plan-team --all-seats --seat-user-id 12345
-
-# Agent Plan Team 共享包（当前 Project 的影子席位，不支持 --all-seats）
-arkcli usage plan-details --plan agent-plan-team --type agent-plan-team-shared-pool --start 2026-11-01
-
-# PRD 兼容写法 (--plan / --seat-ids 分别是 --product / --seat 的互斥别名)
-arkcli usage plan-details --plan agent-plan-team --seat-ids seat-001,seat-002
 ```
 
 ## 参数
@@ -58,15 +52,9 @@ arkcli usage plan-details --plan agent-plan-team --seat-ids seat-001,seat-002
 | `--end` | 否 | string | 结束日期(`YYYY-MM-DD`,闭区间)。默认今天 |
 | `--interval` | 否 | string | 查询粒度: `Day`(默认) / `Hour`。大小写不敏感 |
 | `--model` | 否 | []string | 对客模型 / Harness 名称,可重复 |
-| `--product` | 否 | string | 显式 product id；共享包兼容值 `agent-plan-team-shared-pool` |
-| `--plan` | 否 | string | Plan family；共享包使用 `agent-plan-team`，与 `--type` 搭配 |
-| `--type` | 否 | string | 共享包传 `agent-plan-team-shared-pool`；没有 tier |
-| `--project-name` | 否 | string | 共享包所属 Project；默认 `default`，通常无需传入 |
+| `--product` | 否 | string | `agent-plan`(默认,个人版,OpenAPI)\| `agent-plan-team`(团队版,**OpenAPI**,AK/SK + SSO 都行) |
 | `--seat` | 否 | []string | **仅团队版**;SeatID 可重复(单次最多 1000)。不传时默认 `GetSeatInfo` 找 caller 单 seat |
-| `--seat-ids` | 否 | []string | `--seat` 的 PRD 兼容别名，二者互斥；逗号分隔或重复传入均可 |
 | `--all-seats` | 否 | bool | **仅团队版,admin 视角**;先 `ListSeatInfos` 列全队 SeatIDs 再批量查。`--seat` 显式给值时优先,`--all-seats` 被覆盖 |
-
-> **共享包：** 使用 `--plan agent-plan-team --type agent-plan-team-shared-pool` 时只查询当前 Project 的唯一共享包影子席位，不接受 `--all-seats`。共享包仅企业管理员可见；显式请求也走本地 IAM 管理员闸门，非管理员返回 `access_denied`；account-wide profile 会 fail closed。
 | `--seat-user-id` | 否 | []string | **仅团队版,admin 视角**;server-side 按子用户 ID 过滤(可重复) |
 | `--seat-user-name` | 否 | []string | **仅团队版,admin 视角**;server-side 按子用户名过滤(可重复) |
 

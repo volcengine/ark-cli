@@ -1,9 +1,9 @@
 ---
 name: gen-meta
-description: arkcli gen get / list / delete 与本地 gallery 管理命令的 reference, 与 +gen 工作流配套使用。
+description: arkcli gen get / list / delete 三个标准 CRUD 命令的 reference, 与 +gen 工作流配套使用以管理已提交的异步生成任务（视频 / 3D / 未来扩展）。
 ---
 
-# gen get / list / delete / gallery
+# gen get / list / delete
 
 这是 `+gen` 的"对账面"——`+gen` 负责提交生成任务；视频等异步任务默认返回 `task_id`，这三个命令负责事后查询任务状态、列出历史任务、删除已完成任务。
 
@@ -12,8 +12,6 @@ description: arkcli gen get / list / delete 与本地 gallery 管理命令的 re
 - `gen get <task-id>` —— 已经有 `task_id`，想拿回任务的最新状态（含 `output_url` / `usage` / `error`）。**任务一旦 `succeeded`，`gen get` 会把产物自动下载到本地**（默认当前目录，文件名 `<task-id>.mp4`），跟 `+gen --wait` 的落地行为一致；`--save-to=""` 可关闭。
 - `gen list` —— 列出当前账户下的异步任务，支持按 `status` / `model` / `service-tier` / `task-id` 过滤。
 - `gen delete <task-id>` —— 删除一个已完成的任务记录。**破坏性写操作，不可逆；非交互场景必须带 `--yes`**
-- `gen gallery list` —— 查看 `+gen` 自动归档的本地图片与磁盘占用。
-- `gen gallery clean --older-than 168h --yes` / `gen gallery clean --all --yes` —— 清理本地 gallery。
 
 ## 模态覆盖
 
@@ -28,7 +26,7 @@ description: arkcli gen get / list / delete 与本地 gallery 管理命令的 re
 ## 命令速查
 
 ```bash
-# 1. 用 +gen 提交一个视频任务（默认异步，立即返回 task_id；要同步阻塞加 --wait --timeout 30m）
+# 1. 用 +gen 提交一个视频任务（默认异步，立即返回 task_id；要同步阻塞加 --wait）
 arkcli +gen "落日下的赛博朋克城市" --model <versioned-video-model-or-endpoint> --duration 5
 
 # 2. 拿到 task_id 后单独按 ID 查询（不轮询，单次拉一下）
@@ -154,28 +152,12 @@ done
 | `gen list ...` | `arkcli api arkruntime.list_content_generation_tasks --params '{"page_num":1,"filter":{...}}'` |
 | `gen delete <id>` | `arkcli api arkruntime.delete_content_generation_task --params '{"id":"<id>"}'` |
 
-### gen gallery
-
-`gen gallery` 只操作本地状态目录，不访问控制面：
-
-```bash
-arkcli gen gallery list
-arkcli gen gallery clean --older-than 168h --yes
-arkcli gen gallery clean --all --yes
-```
-
-| flag | 说明 |
-|---|---|
-| `--older-than <duration>` | 删除早于该时长的文件（Go duration，例如 `168h`；不支持 `30d`） |
-| `--all` | 删除 gallery 内全部普通文件；必须与 `--older-than` 二选一 |
-| `--yes` | 跳过交互确认；非交互场景必须显式传入 |
-
 CLI 子命令是 raw API 的人类友好包装；命令更短、flag 更直观。raw API 仍然是兜底通道。
 
 ## 与 `+gen` 的协作
 
 - `+gen` 自身轮询超时时会回带 `task_id` 和提示 —— 用 `gen get <task-id>` 接着追，比重新跑 `+gen` 划算（重新跑会再创建一个新任务并扣一次配额）。轮询到 `succeeded` 的那次 `gen get` 会顺手把产物下载到本地，不必再手动 curl `output_url`。
-- 异步提交（不带 `--wait`）+ `gen get` 轮询是视频的主流用法：`arkcli +gen ... --modality video` 拿到 `task_id` → 反复 `gen get <id>` 直到 `succeeded` → 产物自动落地。带 `--wait` 则是同步阻塞版，两条路径的落地行为一致——**但 `--wait` 有上限**：最多阻塞 `--timeout`（默认 10m），长视频请显式调大（如 `--timeout 30m`）；撞上限时任务仍在跑，用 `gen get <task-id>` 接着轮询，**不要重跑 `+gen`**。
+- 异步提交（不带 `--wait`）+ `gen get` 轮询是视频的主流用法：`arkcli +gen ... --modality video` 拿到 `task_id` → 反复 `gen get <id>` 直到 `succeeded` → 产物自动落地。带 `--wait` 则是同步阻塞版，两条路径的落地行为一致。
 - `gen list` 可排查账号下有哪些历史任务，但当前列表项不保证返回可用于关联本轮请求的
   name/prompt/content。提交后没有 `task_id` 时，把结果记为 `UNKNOWN` 并停止自动创建；可以查看
   `gen list` 辅助人工调查，但“相同 model + 最近 status”不能据此唯一认领任务，也不能证明任务未创建。

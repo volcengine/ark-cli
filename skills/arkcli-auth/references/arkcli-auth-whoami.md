@@ -62,11 +62,11 @@ arkcli auth whoami --transform name      # 直接拿用户名
   "is_root": false,
   "project_name": "default",
   "region": "cn-beijing",
-  "hint": "SSO token expired; run `arkcli auth login` to refresh"
+  "hint": "SSO token expired; run `arkcli auth login volc-sso` to refresh"
 }
 ```
 
-身份字段仍然能从过期 token 解出来（用于"我曾经是谁"），但 `logged_in=false` 提示无法发起远端调用。Agent 命中 `sso_expired=true` 应按当前 profile tenant 引导用户重新登录（火山：`arkcli auth login`）。
+身份字段仍然能从过期 token 解出来（用于"我曾经是谁"），但 `logged_in=false` 提示无法发起远端调用。Agent 命中 `sso_expired=true` 应按当前 profile tenant 引导用户重新登录（火山：`arkcli auth login volc-sso`）。
 
 ### AK/SK 模式
 
@@ -76,7 +76,7 @@ arkcli auth whoami --transform name      # 直接拿用户名
   "auth_method": "aksk",
   "project_name": "default",
   "region": "cn-beijing",
-  "hint": "AK/SK mode cannot resolve IAM user identity; run `arkcli auth login` to identify yourself"
+  "hint": "AK/SK mode cannot resolve IAM user identity; run `arkcli auth login volc-sso` to identify yourself"
 }
 ```
 
@@ -110,7 +110,7 @@ AK/SK 模式拿不到 IAM 用户身份（无 IDToken）。"我的 xxx"语义在�
 {
   "logged_in": false,
   "auth_method": "none",
-  "hint": "run `arkcli auth login` or `arkcli auth login`"
+  "hint": "run `arkcli auth login` or `arkcli auth login volc-sso`"
 }
 ```
 

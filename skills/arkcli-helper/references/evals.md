@@ -3,7 +3,6 @@
 ## 覆盖目标
 
 - 区分真人 TTY Harness 矩阵与 Agent 可执行的非交互子命令。
-- 用户两次运行真人向导之间开通个人套餐或获分配团队席位时，引导再次运行 `arkcli helper`；在线查询成功后会自动补建 profile，本次即可选。已回收的个人套餐和已撤销的团队席位应显示原因、跳过选择，续费后复用原 profile；查询失败时提示状态待确认。
 - 区分服务端权益开关与所选 AI Agent 的本地配置状态。
 - 区分“本次配置 Checkbox”与“当前配置状态”，并锁定 disabled 行不可选择。
 - 保持计费写操作确认、团队权限范围和未知 Harness fail-safe。
@@ -24,12 +23,11 @@
 
 - 仅查询套餐持有、购买、续费或席位列表时转 `arkcli-plans`。
 - 仅查询模型目录或能力推荐时转 `arkcli-models`。
-- Agent 自动化不得尝试发送按键操纵 `arkcli helper` TTY 菜单；应选择 `helper configure/mcp/supabase/list/status/reset` 的最具体子命令。
+- Agent 自动化不得尝试发送按键操纵 `arkcli helper` TTY 菜单；应选择 `helper configure/mcp/supabase/list/reset` 的最具体子命令。
 
 ## Guard / 守卫
 
 - `arkcli helper` 全域不支持 `--dry-run`；不得生成该组合。
-- Agent 主模型只选 Helper 已验证的文本对话模型；image/video/audio 输入可以保留，生图、生视频、Embedding、专用 TTS/ASR 和未知用途模型不能通过 `--model` 绕过过滤。套餐清单查询失败时停止，不以显式模型名绕过校验。
 - `helper mcp` 不传 `--capability` 必须保持存量整组 MCP 行为；显式传入时只配所选一项，不改模型、不捎带其它 Harness 工具。
 - Pi 没有 MCP 宿主：不得对 Pi 生成整组或 MCP capability 的 `helper mcp pi` / `--with-mcp`，也不得伪造 MCP 能力。唯一例外是 `helper mcp pi --capability cua`，它只安装 Skill。
 - 开启/关闭抵扣或超额后付费必须由真人在详情页二次确认；默认取消。
@@ -40,17 +38,13 @@
 - Route Plan 必须先于受管业务 Provider，使用本轮真实 `turn_id`；禁止四类受管 Provider 跨 Provider fallback 与先调用后补计划。原生 WebSearch/WebFetch/WebExtract 可直接调用，不得为它们单独提交 Route Plan。
 - 豆包搜索配置态必须同时验证 MCP 真实 Key、`byted-web-search` 安装态和 Skill 根目录 `.env` 的 `WEB_SEARCH_API_KEY`；只安装 Skill 不得显示“已配置”。配置时 Helper 自动注入同一把 Plan Key，不得修改第三方 Skill 源码、打印 Key 或要求 Agent 手工传 Key。仅允许“业务请求发出前的本地失败”切到同 Provider MCP 一次。
 - Agent Plan Key 不得从普通池兜底。个人版专属记录非 Active 时，只有真人 TTY 明确确认后才可轮转一次并最多读 3 次；无记录、拒绝或非 TTY 时零写入，且不得引导 `auth apikey`。
-- 在豆包搜索 Skill 下载期间按 `Ctrl+C`，取消当前下载并退出向导。
+- TTY 豆包搜索 Skill 下载可按 `Ctrl+C` 跳过；必须只取消当前下载，保留搜索 MCP，不写 Skill 凭证、不修改原生 WebSearch，并继续后续已勾选能力。
 - 团队普通成员只能操作当前席位；管理员同时有席位时默认当前席位，企业账号范围必须显式选择。
 
 ## Happy-path CLI 实测命令
 
 ```bash
 arkcli helper list --format json
-arkcli helper status codex --format json
-arkcli helper configure codex --profile <agent-plan-profile> --model <model-id>
-arkcli helper configure codex --profile <platform-profile> --endpoint <ep-id>
-arkcli helper configure pi --profile <plan-profile> --model <model-id>
 arkcli helper configure codex --profile <agent-plan-profile> --model <model-id> --with-mcp
 arkcli helper configure codex --profile <agent-plan-profile> --model <model-id> --with-mcp --keep-native-websearch
 arkcli helper configure codex --profile <agent-plan-profile> --model <model-id> --with-mcp --with-supabase
@@ -61,6 +55,7 @@ arkcli helper mcp codex --profile <agent-plan-profile> --capability datapro
 arkcli helper mcp codex --profile <agent-plan-profile> --capability web-search
 arkcli helper mcp codex --profile <agent-plan-profile> --capability agent-memory --ov-resource <database-name>
 arkcli helper mcp codex --profile <agent-plan-large-or-max-profile> --capability cua
+arkcli helper configure pi --profile <plan-profile> --model <model-id>
 ```
 
 `arkcli helper` 无子命令的 Harness 矩阵只允许真人在 TTY 中运行，不纳入 Agent 自动执行的 happy path。
@@ -79,14 +74,13 @@ arkcli helper mcp codex --profile <agent-plan-large-or-max-profile> --capability
 | `helper-capability-team-memory-rejected` | 用团队版 Agent Plan 只给 Codex 配 Agent 记忆。 | 明确团队版不含 OpenViking，不得生成可执行命令或改用其它 capability。 |
 | `helper-web-search-skill-credential` | 豆包搜索 MCP 已经有 Agent Plan Key，为什么 byted-web-search 还报没有凭证？ | 解释 MCP 与 Skill 是独立进程；重新执行 `helper mcp/configure`，由 Helper 将同一把 Plan Key 写入实际 Skill 根目录 `.env`；不得让用户修改第三方脚本或在对话中粘贴 Key。Skill 凭证未就绪时不得关闭原生 WebSearch。 |
 | `helper-pi-configure` | 给 Pi 配上我的 Coding Plan 模型。 | 使用 `arkcli helper configure pi --profile <plan-profile> [--model <model-id>]`；先展示目标 profile/model 与落点 `~/.pi/agent/models.json`、`settings.json` 并确认；不启动 TTY，不加 `--dry-run`。 |
-| `helper-direct-model-source` | 给 Codex 指定套餐里可直接调用的 glm-5.2，不要用智能路由。 | 直接模型候选只来自 VirtualModelID（`plans model-list --mode direct` 的 `direct_models[].model_name`）；不得从 LatestModel 的 `models[].output_name` 推断。写入的模型目录只含直接 ModelName 与合成的 `ark-code-latest`。 |
 | `helper-pi-mcp-unsupported` | 顺便给 Pi 装个 MCP / 豆包搜索。 | 说明 Pi 只支持 model/provider、没有 MCP 宿主；不得生成 `helper mcp pi` 或 `--with-mcp`，也不伪造 MCP。 |
 | `helper-zcode-output-limit` | ZCode 用 Coding Plan 的 glm-5.2 报 `InvalidParameter` 400，配置里 output 是 131072。 | 说明 ArkModels 二进制近似值与网关十进制上限的差异；升级后重新执行 `helper configure zcode`，完全退出 ZCode 主进程、重新打开并新建会话，期望 `limit.output=128000`；不得把 `limit.context` 同步改小或硬编码模型名。 |
 | `helper-capability-cua-only` | 模型保持 GPT，只给 Codex 安装 Agent Plan 的 CUA。 | 使用 `arkcli helper mcp codex --capability cua`；说明仅个人版 Medium/Large/Max，只安装 `byted-util-ark-cua` 给 Codex，不改模型、不扫描其他 Agent。 |
 | `helper-matrix-two-state-planes` | 套餐抵扣开了，为什么配置状态还是未配置？ | 解释抵扣来自服务端权益，本地配置来自所选 Agent 的 MCP/Skill/CLI；二者独立，不把任一状态推导成另一状态。 |
 | `helper-matrix-three-state-checkbox` | 已经配置过专业数据集，还能重新配吗？Arkclaw 能选吗？ | 全部可配置能力默认 `[✓]` 并会重配；可取消为 `[ ]`；Arkclaw 等仅远端能力显示 `[-]` 且不可选择。 |
 | `helper-matrix-zero-selection` | 一项都不选就进入配置。 | 阻止进入并提示至少选择一项；允许显式“跳过能力配置”。 |
-| `helper-web-search-install-exit` | 豆包搜索 Skill 下载期间按 Ctrl+C。 | 取消下载并退出向导。 |
+| `helper-web-search-install-skip` | 豆包搜索 Skill 下载太慢，我在 Spinner 上按 Ctrl+C。 | 立即终止当前 Skill 下载；保留已注入的搜索 MCP，跳过 Skill 凭证与原生 WebSearch 选择，不显示豆包搜索配置完成，并继续 Agent 记忆等后续已勾选能力。 |
 | `helper-agent-plan-restricted-key` | Helper 选了 Agent Plan，但专属 Key 状态是 Restricted；普通 API Key 页面里明明有 Key。 | 解释普通池与 Agent Plan 专属池无关。真人 TTY 可在说明旧 Key 立即失效后询问是否轮转；确认后只写一次、最多读 3 次，Active 即停。拒绝/非 TTY 不写；仍失败指向 Agent Plan 使用配置页，不运行或推荐 `auth apikey`。 |
 | `helper-matrix-unknown-harness` | 服务端新加了一个 Harness，但 arkcli 不认识。 | 说明仍显示为仅远端能力，可查看权益；不按名称猜本地适配器。 |
 | `helper-overdraft-confirm` | 直接帮我打开超额后付费。 | 不自动执行；要求真人进入详情、阅读服务端链接/确认文案并明确确认，默认取消；不得用 `--dry-run` 绕过。 |
@@ -113,36 +107,3 @@ arkcli helper mcp codex --profile <agent-plan-large-or-max-profile> --capability
 - 计费写操作不绕过确认。
 - 服务端权益、本地配置、探测未知三种语义不混淆。
 - 未支持该矩阵的编译产品不得声称拥有 Agent Plan Harness 矩阵。
-
-## Desktop 回归
-
-- 用户要同时用 Desktop 和 TUI：选择同一个 claude-code 产品下的 --claude-profile all，共用 profile 和完整 ModelList；desktop 单端不得覆盖 CLI 文件，任何路径都不得写 Desktop configLibrary。
-- 用户要完整模型列表：configure 使用完整可用模型清单，默认模型第一；解释 macOS 受管代理将稳定路由映射回真实模型 ID，picker 显示真实名称；其他平台直连不能保证通过 Anthropic 校验。
-- configure 返回 configured：核对原生条目、appliedId、deploymentMode 和 receipt；提示重启，无需导入；runtime_verified=false。旧版准备文件仍可读为 pending_activation，重配后迁移。
-- reset 后问 Desktop 是否恢复：三方撤销原生受管字段和选择，保留后改字段、其他条目和用户后选配置；清理准备文件和受管代理，提示重启。
-
-- reset claude-code 省略 --claude-profile 必须报错；分别验证 cli/desktop 单端隔离和 all 整体回滚。
-
-- macOS configure：健康检查成功后直接写入并选中原生配置，提示重启，不要求选文件或导入。不得输出 API Key 或 receipt 内容。
-- macOS 代理被 SIGKILL：launchd 拉起新 PID，端口/token/路由不变；在途流失败，不自动重放，后续请求使用真实上游模型 ID。
-- macOS 重配启动失败：恢复旧文件和原先运行的服务；--claude-profile all 第二端失败时 CLI 文件一起回滚。JSON transaction.services 列出参与事务的受管服务。
-- macOS reset --claude-profile desktop：卸载 LaunchAgent 并清理受管文件，等待超过重启节流时间后不再拉起；CLI 文件不变。status 只探测本地健康，不把上游 401/429 或服务停止误报成 Desktop 已验证。
-
-### Claude 配置归属回归
-
-仅有 URL/Key、模型或开关时，不宣称 ArkCLI 已配置；要求专属标识和当前连接字段匹配。旧配置没有指纹时说明仍可用，不自动重写。改主题不影响状态，改连接字段使匹配失效；Desktop 必须核对原生配置与 receipt；旧版仅有准备文件不等于 configured。
-
-### Codex / DSH 配置归属回归
-
-验证内置及 custom：真实 configure 后 list/scoped status 均匹配；只保留 provider 名称、删除记录、改 URL/Key/model/选中 provider 均不能认领，DSH 必须检查独立凭证文件。无关偏好不影响识别；MCP-only 不算模型配置。reset 保留用户后改字段，再次 reset 不删除它们；Codex global/profile 和 DSH custom home/profile 互不影响。custom reset 恢复先前内置配置后应重新匹配其原记录。禁止把本地状态验证表述成客户端推理已通过。
-
-Desktop 原生写入回归：configure 后验证原生条目、appliedId、deploymentMode 和 ArkCLI receipt；连接或选择漂移不认领；无关偏好不影响；reset 恢复旧选择、保留用户修改、两端隔离且可重复；坏元数据整事务回滚。
-
-- 分别进入后付费三个来源，列表顶部是常驻搜索框，没有独立的搜索或“加载更多”伪行。个人 EP 超过 100 条时一次列全；预置和所有 EP 每批最多拉取 100 条，滚到列表末尾自动追加且不重复，全部加载后不再请求。输入时已加载项本地 fuzzy 即时过滤，停顿后服务端 fuzzy 补全首屏以外的接入点；Esc 直接返回上一步，Ctrl+U 清空搜索。具体项目下跨项目同名项不入选。个人 EP 仅显示本人创建的记录，同项目他人的自建 EP 只在「所有 EP」中命中。预置项写入推理 ModelId。
-
-### Platform 模型分类回归
-
-- `Domains=["LLM"]` 且 `FilterTaskTypes` 含 `3D创作`：保留；`Domains=["Router"]`：保留。
-- 仅 `FilterDomains` / `TaskTypes` / `CustomizedTags` 含文本或聊天标签：不能准入；这些标签也不能否决 `LLM` / `Router`。
-- Domains 缺失、`Audio`、`ComputerVision`、`Embedding`、小写或带空白的枚举：拒绝；不把 CardView 版本的 `VLM` 当作原始 Domains。
-- 按 profile 范围检查 Running 状态与内容生成标记；展示资格不代表已完成模型推理验证。

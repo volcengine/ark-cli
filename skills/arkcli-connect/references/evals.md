@@ -94,8 +94,6 @@
 - `arkcli +connect uninstall --purge-prefix`
 - `arkcli +connect uninstall --path .claude/skills --purge-prefix`
 
-公网 npm 用户执行 `+connect --refresh` 时，完整子包应离线同步。缺少一个 reference 时应从 npm 读取当前安装版本的平台子包；修复失败应返回错误，保留 Agent 目录。
-
 ## 7) 配套机器评测
 
 收敛评测：

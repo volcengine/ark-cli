@@ -1,13 +1,5 @@
 # 创建精调任务
 
-`--train-file` 与 `--validation-file` 都会在在线 `--estimate` 或真实提交前上传到 TOS；最终 `data.TrainingSet` / `data.ValidationSet` 使用 `TosBucket` 和 `TosPaths`，不把本地路径交给服务端。`uploaded_files` 包含两组上传记录，训练 token 预估只使用训练集。即使训练集已是 TOS 引用，本地验证集也会上传；上传失败时停止提交。`--estimate` 会上传文件，但不会创建训练任务。
-
-> **执行面：** `train finetune create` / `--estimate` 都是控制面命令，认证走 SSO/STS；不要传
-> `--api-key` / `--base-url`（控制面会 fail-fast）。`.env` 里的 API Key 只能用于数据面推理，不能用于训练创建或
-> TOS 上传。本地训练/验证文件由 CLI 通过 `--train-file` / `--validation-file` 自动上传到 Ark 托管 TOS。
-
-创建输出仍为 `id` 和 `url`；火山链接继续使用 `console.volcengine.com`。
-
 - 参考以下顺序完成创建；当用户提供信息不足时，查询并给出建议。
 - 若参数已明确，允许直接执行 `create --estimate` 获取在线 Token 与费用估算；估算失败或信息不足时，再按错误类型补查。
 - 真实 create 必须等待用户确认。
@@ -108,10 +100,6 @@ arkcli train finetune create --help
 | `--pipeline`                                                 | RL pipeline 配置文件；若需要 Python plugin 且 CLI 不能表达，按“ArkCLI 能力回退”处理 |
 | `--resource-group`                                           | `resource-group list` 返回的稳定资源组 ID；按不透明字符串原样传入，CLI 会在 estimate 和真实提交前重新校验权限、任务资源需求与可用性 |
 | `--yes`                                                      | 跳过 CLI 确认；Agent 只能在用户二次确认/明确表示直接创建后添加                        |
-
-`--output-compression-strategies W4A8C16` 用于选择导出自动量化，前提是精确模型版本和训练方法声明支持该策略。可重复传入或用逗号分隔多个策略。创建和在线 `--estimate` 共用 `OutputConfig.OutputCompressionStrategies`；估算 JSON 的 `output_config` 和提交前摘要展示最终策略。这是产物配置，不是 `--hyperparameters` 中的训练超参。
-
-通过 `train finetune capability get` 的 `items[].quant_modes` 查询精确版本能力：LoRA 类训练使用 `LoraModelCompressionChoices`，全量训练使用 `FullModelCompressionChoices`。未指定参数时合并 `RequiredStrategies` 与 `DefaultChooseStrategies`；显式选择时保留全部必选项，可选范围来自默认推荐项和 `OptionalAllowedStrategies`。`--output-compression-strategies=` 表示只保留必选项。非法策略或显式选择所需能力缺失会在上传、开通及提交前停止；未指定且能力未返回时不发送产物配置。不根据模型名称猜测支持精度，也不假定所有模型支持 W4A8C16。自定义模型续训按其精确来源基础模型版本解析能力。
 
 ## 3. 获取并校验训练数据
 

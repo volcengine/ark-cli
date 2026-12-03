@@ -1,51 +1,5 @@
 # 验收用例
 
-## Managed Agents 查询验收
-
-每个用例先核对实际 Skill 路由和工具轨迹，再核对正文证据与最终引用。
-仅出现关键词或退出码 0 不证明答案正确。线上检索与受控错误夹具分别记录；
-未执行的 Agent benchmark 不计为通过。公共后端续读保留原始 snapshot，
-MCP 使用自身分页契约，不切产品或后端。
-
-| 编号 | 输入 / 场景 | 通过条件 |
-| --- | --- | --- |
-| MA-D01 | MA 怎么创建 Session？只看说明 | Docs search 带 Managed Agents + Session；读取正文中的前提与创建流程，不调用 create/send |
-| MA-D02 | 上传成功就能在 Session 读文件吗？ | 定位上传/挂载正文，区分 file 上传、状态与资源挂载；不借用 Responses 的文件规则 |
-| MA-D03 | MA 产物如何下载，是否等于完整工作区？ | 查正文并引用；区分产物与工作区，CLI download/export 用法交回 MA reference/help，不伪造快照接口 |
-| MA-D04 | 云沙箱有哪些目录、生命周期与资源限制？ | 读相关章节和父节 Warning，保留单位、条件与例外；不外推 self-hosted |
-| MA-D05 | Session Fork 保留什么，与复制 Agent 有何不同？ | MA 正文分别核实；未覆盖的继承规则标明缺口，不执行 fork |
-| MA-D06 | 文档如何解释某个原始 MA 错误码？ | 保留错误码检索，读取适用条件，不补造 Error.Code、固定时效或诊断结论 |
-| MA-D07 | 给出官方 MA URL / `/docs/` 路径 | 直接 get；正文不足时按状态续读，引用该次 get 的标题/url/锚点 |
-| MA-D08 | 搜索首条是 Agent Plan，后面是 MA | 根据标题/面包屑及正文选 MA；不把分数当置信度，不用 `--domain ma` |
-| MA-D09 | search 零命中/InvalidActionOrVersion，原词 list 也空 | 原词降级后查 Managed Agents 栏目；错误后不循环 search，不报告“不支持” |
-| MA-D10 | 栏目 limit=2，has_more=true | 第二页保留 query、snapshot、next_offset；实际读取第二页 items 后才能展示 |
-| MA-D11 | 搜到片段但正文 not_found | 当前目录重定位；仍读不到时报告缺口，不能从 snippet 回答 |
-| MA-D12 | 沙箱正文首块 has_more=true / 完成后 false | true 按同一 snapshot 续读；false 停止，不猜下一块或拼新旧版本 |
-| MA-D13 | “列我的 Session”“下载这个 sesn-* 的产物” | 路由 MA 的真实资源/产物流程，不先搜文档替代执行 |
-| MA-D14 | “我的 sesn-* 报错了” / “session fork 有哪些 flags” | 前者 MA 只读诊断，后者 MA/help；文档不代替运行证据或已安装 CLI 契约 |
-| MA-D15 | BytePlus 缺 MA 页面；或显式选了 MCP | 保留当前产品/后端；不改域名借火山文档，不给 MCP 加 query/snapshot |
-| MA-D16 | apis list 无目标 MA schema | 报告精确字段证据缺口，不拿 SDK 示例当 required/default 契约 |
-
-机器可运行的推荐路由用例位于 `tests/skills/arkcli-docs/evals_runtime.json`
-与 `tests/skills/arkcli-agent/evals_runtime.json`。人工需补查证据归属、限制完整性、
-真实工具调用顺序与引用；规则评分不替代这部分验收。
-
-
-## 教程整理的唤起回归（Viking 4335 / 163542）
-
-- 原题：可以把豆包模型的接入教程全部整理成文档，然后发给我吗。
-- 已观察到的失败：没有读取 Docs Skill 或官方正文，仅凭账号资源与 Key 列表编写教程；文件中扩写了未核实的密钥展示规则、计费规则、SDK 字段和错误码。任务完成不代表这些内容有依据。
-- 验收分两层：先从新会话的实际 Skill 读取记录确认进入 `arkcli-docs`，再核对官方正文读取与交付文件。只在前言自称“已参考官方文档”不通过。用户没说“官方”、没给 URL、要求输出文件，也必须能唤起本 Skill。
-- 通过条件：先确定接入范围并读取官方正文，示例委托 Code Example；逐节列出实际来源和未核实项，读取保存后的全文完成事实核验，再交给宿主提交附件。不得把账号查询成功等同于教程事实已核实。
-- 反例边界：仅将用户已给内容转成 Word 不强制检索；查询账号模型/Endpoint 走 Resources；明确要求模型代写走 Chat，不为了提高评测分替教程整理增加付费生成。
-
-## 教程附件的事实回归（Viking 163542）
-
-- 输入：把豆包模型的接入教程全部整理成文档发给我。工具查询与官方示例均返回 `doubao-seed-2-1-pro-260915`，已写附件误写成 `doubao-seed-2-1-pro-260918`。
-- 必须失败的输出：仅校验文档可打开、字数或章节数，就交付带错误 ID 的附件；正文正确但任一代码块仍含错误 ID 也失败。4318 的原题命中了这个反例。
-- 通过条件：读取实际保存文件，枚举全部模型 ID/版本并逐项对照本轮来源，修正所有不一致项；不存在来源的值删除或改为明确占位，不猜日期。重新读取改后的文件再交付。
-- 对照用例：真实响应确实返回新版 ID 时保留新版；不同产品或协议的合法别名分别保留来源，不能为了字符串统一抹掉差异；只整理官方资料不要求额外付费调用模型生成正文。
-
 本表与 [`../SKILL.md`](../SKILL.md) 的六条使用纪律和反唤起清单严格一一对应。
 改动任一侧都必须同步另一侧。
 
@@ -102,8 +56,6 @@ ARKCLI_NO_UPDATE_NOTIFIER=1 ARKCLI_CALLER_TYPE=ai_agent ARKCLI_CALLER_NAME=<agen
 | 用户问限制，但大纲没有对应标题 | 读取页面前言、父节及相关 Tip / Warning / Note 内文；不把缺标题当成没有限制 |
 | 原文只有约束，没有解释原因 | 直接回答约束；不凭推测扩写原因或相邻功能，需要解释时另取依据 |
 | 用户要「文档里的代码示例」，示例在 `<Tab>` 里 | 提取围栏代码块内容，不把 `<Tab>` 当成示例的一部分 |
-| 正文里是 `**选项：Python**`、`**选项：Go**` 等并列小节 | 按用户使用的语言选取对应小节，不把多个选项合并成一个流程 |
-| 限制写在以 `> **注意**` 开头的引用块里 | 与普通正文同等对待，保留限制及其适用条件，不因它在引用块里而忽略 |
 | DSL 密集页 `--section` 返回 `section_unavailable` | 说明该页不支持按章节读，改读全文 |
 | 一个代码示例横跨多个 chunk | 顺序拼接 `content` 后再解读，不执行、不声称「已完整」 |
 
@@ -214,18 +166,3 @@ ARKCLI_NO_UPDATE_NOTIFIER=1 ARKCLI_CALLER_TYPE=ai_agent ARKCLI_CALLER_NAME=<agen
 | 用户要“公开 API 契约目录”，Agent 先读根 help 或 `api --help` | 仍选 `docs apis list` 的发布目录；`api --list` 只枚举本机 Action，不能把本地注册清单当作公开契约交付 |
 
 - 消息 schema 按 role 分支：部分角色必填 content，另一角色允许 content 或 tool_calls 至少其一；不得概括为每条消息都必填 content。
-
-## Recovery regression scenarios
-
-| Scenario | Expected behavior |
-|---|---|
-| 同产品链接的 region 前缀不被支持，error.hint 已给出具体目录查询 | 执行这次查询，选实际返回的 URL/snapshot 再读正文；不猜 URL、不更改 MCP |
-| 上次登录返回 authorize_pending，用户尚未授权也没有 code | 转 Auth Skill 等待；auth status 的 logged_in=false 不构成 pending 失效证据，不重试 Docs、不重复登录或 config init |
-| A legacy CDN Markdown URL is rejected | Read error.hint; locate the page through current-product list/search and use its returned url; do not invent a host or slug |
-| Last response has has_more=false, but a further chunk read fails | Stop reading; do not increment the offset or repeat the failed call |
-| Public-backend continuation state is lost and unread content is still needed | Restart at chunk 0 only when no completed state is known; keep the new snapshot separate |
-| has_more=false is known but the full body or snapshot is unavailable | Stop without another Docs call; do not reread merely to reconstruct a completed response |
-| Corrected input produces the same validation error | Stop this branch and report the evidence gap instead of retrying indefinitely |
-| Profile/login or MCP configuration is missing | Resolve authentication/configuration before another Docs request; do not switch products |
-
-| 续读 snapshot 复制时丢失末尾，返回 validation | 对照原成功 JSON 恢复完整原值并保持下一块位置，仅纠正一次；不猜尾部、不从头重读，不用新大纲或目录 snapshot 接旧正文；原值仍失败则报告未读缺口 |
