@@ -76,15 +76,7 @@ arkcli agent model list --name doubao-seed-2-0-pro --format json
 仅当用户明确提出如“上下文至少 200000 tokens”“支持图片输入”“支持 function calling”等要求时执行：
 
 1. 先 `agent model list`（工具用 `--usage tool`）获取完整资格候选；保留每条的 `name`、`version`、`model`。名称约束可先用 `--name`，不默认只看主版本。
-2. 若已有同一 `name` + `version` 的 metadata，直接复用。否则按需查询 `ListModelMetaDatas`。`models get <name> --version <version>` 可查产品详情；需要原始 metadata 时无专用产品命令，使用 [API Explorer](../../arkcli-api-explorer/SKILL.md)，先确认 registry 和本地 preview，再实际只读调用：
-
-```bash
-arkcli api model.list_model_meta_datas \
-  --params '{"FoundationModelName":"<items[].name>","FoundationModelVersion":"<items[].version>","Keys":["context_window"],"PageNum":1,"PageSize":1000}' \
-  --format json
-```
-
-占位符替换为候选的真实字段。只查用户要求的 keys，可在同一次请求批量传多个 key：
+2. 若已有同一 `name` + `version` 的 metadata，直接复用；否则用 `models get <name> --version <version>` 查产品详情。`model.list_model_meta_datas` 已作为内部接口从 API Explorer 关闭，CLI 目前没有读取原始 metadata 的产品命令 —— 遇到只存在于原始 metadata 的字段（如 `context_window` 的原始键值）时如实说明该字段不可核实，不要改用其它 Action 猜。
 
 | 用户约束 | metadata key / 判定 |
 | --- | --- |

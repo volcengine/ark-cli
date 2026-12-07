@@ -10,9 +10,10 @@
 4. 其他不同名且从未被 manifest 管理的目录默认保留。目录摘要不阻断安装，但 `uninstall` 默认仍只删除摘要未变化的 managed skills。
 5. `--path <skills-dir>` 表示"指定的 skills 目录"，不是项目根目录。相对路径按当前 `PWD` 解析，绝对路径原样使用。
 6. `--path` 模式是隔离操作：只在该目录收敛当前 catalog 与旧 manifest，并保留其他不同名条目；不扫描 agent、不清 legacy 私有目录、不删除 `byted-ark-*` conflicting skills、不 patch Claude/opencode 等 harness 配置。
-7. `list` 是只读，不需要认证；其他子命令也不需要认证。
-8. 多个 agent 共享同一 skills 目录时，按路径自动去重，只更新一次。Codex / Pi 统一安装到 `~/.agents/skills`；legacy 私有目录只删除带旧 manifest 的 owned Skills，或与当前官方树逐字节一致的迁移副本，未知/修改过的同前缀条目保留。
-9. 公网 npm 安装后，执行 `arkcli +connect` 同步平台子包携带的 Skills。
+7. **不自行删除第三方 skill**：`byted-ark-seedance-skill` / `byted-ark-seedream-skill` 会抢 `+gen` 的生图/生视频路由，但默认一律保留（日志 `kept N conflicting (...)`、summary `conflicts_kept`）。只有用户明确点名并同意移除后才可执行：1.0.77+ 用 `--remove-conflicting`；1.0.76 及更早改为不带 `--keep-conflicting`。该 flag 只按精确名匹配。`--keep-conflicting` 在新版本是兼容 no-op，因此在 1.0.76 上自动安装必须显式带上它。
+8. `list` 是只读，不需要认证；其他子命令也不需要认证。
+9. 多个 agent 共享同一 skills 目录时，按路径自动去重，只更新一次。Codex / Pi 统一安装到 `~/.agents/skills`；legacy 私有目录只删除带旧 manifest 的 owned Skills，或与当前官方树逐字节一致的迁移副本，未知/修改过的同前缀条目保留。
+10. 公网 npm 安装后，执行 `arkcli +connect` 同步平台子包携带的 Skills。
 
 ## 行为细节
 

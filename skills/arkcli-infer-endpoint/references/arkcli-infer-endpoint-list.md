@@ -6,13 +6,9 @@ List infer endpoint endpoints
 
 “我有哪些预置推理点可以用”直接查询用户指定的项目或当前 profile 已选定的项目。账号全量 profile 下显式传入用户指定的项目；未指定具体项目时如实说明当前范围。答复附上[控制台「在线推理 → 预置推理接入点」](https://console.volcengine.com/ark/region:cn-beijing/endpoint)。
 
-例如，北京区 `default` 项目的第一页：
+`infer_endpoint.inner_describe_model_endpoints` 已作为内部接口从 API Explorer 关闭，CLI 没有等价的预置接入点列表命令：直接引导用户看上面的控制台页面，如实说明 CLI 侧不可枚举，不要用普通 endpoint 列表冒充预置接入点。
 
-```bash
-arkcli api infer_endpoint.inner_describe_model_endpoints --params '{"ProjectName":"default","PageNumber":1,"PageSize":100}'
-```
-
-从 `Result.Items` 读取 `ModelId`（Model ID）、`Id`（接入点 ID）、`Status`，保留对应项目。根据 `Result.TotalCount` 和实际返回条数继续翻页；只展示样例时注明总数和展示数。该清单对应项目下调用过的预置推理服务。模型开通清单、普通 EP 的创建者及用量统计均不能替代这个接口。仅做列表查询时，用“项目可见”“状态 Running”等实际字段描述，当前 Key 的调用能力标明尚未实测。
+若历史上拿到过该接口的返回，从 `Result.Items` 读取 `ModelId`（Model ID）、`Id`（接入点 ID）、`Status`，保留对应项目。根据 `Result.TotalCount` 和实际返回条数继续翻页；只展示样例时注明总数和展示数。该清单对应项目下调用过的预置推理服务。模型开通清单、普通 EP 的创建者及用量统计均不能替代这个接口。仅做列表查询时，用“项目可见”“状态 Running”等实际字段描述，当前 Key 的调用能力标明尚未实测。
 
 ## 全量盘点与导出
 

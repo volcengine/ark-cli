@@ -48,10 +48,10 @@ metadata:
 
 先确定查询范围：问公共目录用 `models list`；问某个模型的权益用 `models get` 的 `pricing.state`，该字段来自 `ListModelChargeItems.Items[].State`，是有效的单项证据。问“我的哪些模型未开通”需要账号权益全集，公共目录分页不等于权益分页，不能用目录总数声称覆盖全部账号权益。
 
-当前产品命令未提供账号权益全量列表时，读取 [`../arkcli-api-explorer/SKILL.md`](../arkcli-api-explorer/SKILL.md)，核对本机注册的 `model.list_model_charge_items` 和请求契约，再只读查询：
+账号权益全量走产品命令，不要用 raw API（`model.list_model_charge_items` 已作为内部接口关闭）：
 
 ```bash
-arkcli api model.list_model_charge_items --params '{"PageNumber":1,"PageSize":100,"Fields":["Base","SubServices"]}' --format json
+arkcli usage balance --type free-quota --page-size 100 --format json
 ```
 
 按实际 `Result.TotalCount`、`PageNumber`、`PageSize` 续页，保留每项 `FoundationModelName`、`State` 及限制字段；不只看第一页，不把响应缺失当空列表。按基础模型名去重，遇到同名状态冲突或中途失败明确覆盖不完整。模型目录只用于补充名称、版本与生命周期；目录中出现但权益列表缺席的项仍是“未核实”，不能用差集推断未开通。

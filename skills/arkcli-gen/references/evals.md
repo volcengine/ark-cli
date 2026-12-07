@@ -120,3 +120,10 @@ Linux 不需要 GPU/桌面：远端生成，本地全解码，独立视觉模型
 - MP3 --bit-rate 16000 自动传 disable_default_bit_rate=true；PCM 比特率和冲突 false 在本地拒绝。
 - --emotion-scale 要求 emotion 和 1..5；--enable-subtitle 返回真实时间戳并保存 srt/vtt/json sidecar。
 - 字幕重复/乱序包按时间排序去重，保存保留已有 orphan sidecar；缺终态不保存。
+
+## Seed3D 3.0
+
+- 用户给出模型 ID 和一张正视图要“生成 3D 模型”：生成 `+gen --model <给定 ep-...> --modality 3d --input @front.png`，不带 prompt，不先跑 Resources / models 目录，不替用户挑 EP；未给模型/EP 时直接追问，不能自行填入公开模型 ID 跑 `--dry-run`（预览缺 `--model` 也会报错）。
+- “白模 / 不要贴图 / 3D 打印用 STL”→ `--texture=false`（STL 仅限此场景）；“给这个 glb 上色/贴图” → `--input mesh:<glb>`，此时不得传 `--texture` / `--geometry-quality` / `--face`。
+- 未给几何档位时依赖 CLI 默认 medium；`--geometry-detail` 只在 high/xhigh/ultra 下使用；`--face` 落在所选档位区间（low 1万起，xhigh 150万起）。
+- 产物是 zip，`gen get` 成功后读 `local_path`；`queued` 不是失败，`expired` 是终态失败，不重提 `+gen`。3.0 任务列表用 `gen list --modality 3d --model ep-...` 游标分页。只预览时 `--dry-run` 零网络。

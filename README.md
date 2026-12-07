@@ -94,7 +94,7 @@ arkcli auth status
 arkcli +connect
 ```
 
-公网 npm 会随主包安装当前平台的二进制和 Skills。只使用 CLI 时，安装完成即可运行。需要同步到 Agent 时运行 `arkcli +connect`。`arkcli +connect --refresh` 先校验本地 Skills，缺失或损坏时从 npm 获取当前版本的平台子包进行修复。
+公网 npm 会随主包安装当前平台的二进制和 Skills。在交互式终端直接执行 `npm install -g` 时，安装脚本会运行 `arkcli +connect` 并显示结果（前提是 npm 允许该包运行安装脚本）。npm 12 默认阻止未授权脚本时，可在本次安装加 `--allow-scripts=@volcengine/ark-cli`，或直接在安装后运行 `arkcli +connect`。只想跳过自动同步可加 `--ignore-scripts`；跳过自动同步后也可以手动运行 `arkcli +connect`。`arkcli +connect --refresh` 先校验本地 Skills，缺失或损坏时从 npm 获取当前版本的平台子包进行修复。
 
 无浏览器环境，例如远程开发机、CI 或 Agent 沙箱：
 

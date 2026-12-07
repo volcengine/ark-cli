@@ -12,6 +12,8 @@ metadata:
 
 **CRITICAL — 开始前 MUST 先用 Read 工具读取 [`../arkcli-shared/SKILL.md`](../arkcli-shared/SKILL.md)（认证闸门、模型查找回退、共享安全规则）。**
 
+**3D 模型分支**：图生白模、图生带纹理模型、已有 GLB 白模贴纹理使用 `arkcli +gen --model ep-... --modality 3d --input @front.png`（可按模型 ID 调用的数据面也可用 `--model doubao-seed3d-3-0-261128`），`--model` 必填（用户没给时直接追问，不自行填模型 ID 去预览或生成）、不需要 prompt；先读 [`references/arkcli-gen-3d.md`](references/arkcli-gen-3d.md)。字段规则同样来自 `gencontract`（官方文档发布前为内置固定快照），不走下文 Resources/模型目录流程；只预览时直接执行 `--dry-run`。
+
 **语音分支**：`--modality audio` 有两条路径，先按用户目标分流，再读对应参考——参数、产物与计费都不通用。
 
 | 用户目标 | 命令形态 | 参考 |
@@ -346,7 +348,8 @@ arkcli +gen --model "$MODEL" --input @ref.jpg "<prompt>"
 | [`arkcli +gen`](references/arkcli-gen.md) | **Step 3** — 按可用参数生成（图片/视频） |
 | [`arkcli +gen --modality audio`](references/audio.md) | **Step 3** — 音频生成（公开模型 ID 或 ep- 接入点）：T2A / 参考生成 / 人声分离 / 视频配音（同步） |
 | [`arkcli +gen --stream`](references/image-stream.md) | 图片任务流式 NDJSON 输出 |
-| [`arkcli gen get <task-id>`](references/gen-meta.md) | **Step 4** — 轮询/查询异步视频任务 |
+| [`arkcli +gen --model ep-... --modality 3d`](references/arkcli-gen-3d.md) | Seed3D 3.0 图生 3D / 白模贴纹理（异步，产物为 zip） |
+| [`arkcli gen get <task-id>`](references/gen-meta.md) | **Step 4** — 轮询/查询异步视频 / 3D 任务 |
 | [`arkcli gen list`](references/gen-meta.md) | 列出/过滤异步生成任务 |
 | [`arkcli gen delete <task-id>`](references/gen-meta.md) | 删除异步生成任务 |
 
@@ -368,4 +371,5 @@ arkcli +gen --model "$MODEL" --input @ref.jpg "<prompt>"
 - [arkcli-shared](../arkcli-shared/SKILL.md) — 认证和全局参数（必读）
 - [arkcli-models](../arkcli-models/SKILL.md) — Step 2 模型查询/`supported_params` 详解
 - [references/arkcli-gen.md](references/arkcli-gen.md) — `+gen` 全参数 + 多模态 + 异步语义
+- [references/arkcli-gen-3d.md](references/arkcli-gen-3d.md) — Seed3D 3.0 3D 模型生成：任务判定、视角角色、几何/纹理参数、zip 产物与游标分页 `gen list`
 - [references/audio.md](references/audio.md) — `+gen --modality audio`：公开模型 ID 或 ep- 接入点的同步音频任务矩阵、音色/分离/配音 flag、多产物落盘契约

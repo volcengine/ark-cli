@@ -165,6 +165,8 @@ arkcli dataset validate --model <model> --model-version <version> --type <type> 
 以 CLI 返回的服务端校验任务结果为准，汇总实际校验的数据来源、模型/版本/训练类型、成功或失败状态，以及返回的错误摘要、行号或统计信息；未返回的字段不补造，不输出完整样本。
 
 - 所有目标数据校验成功后，才报告数据校验通过。`--dry-run` 只预览执行计划，不访问网络、不上传、不做真实校验；参数解析成功或 `create --estimate` 成功也不能替代数据校验结果。
+- **提交前数据 preflight 门槛**：真实创建会先跑一次服务端 EstimateToken（与 `--estimate` 同一个校验任务），它同时是唯一能证明训练数据可读的服务端检查。该任务返回 `status=Failed`（例如 bucket 不存在、prefix 不可读）时，CLI 现在会在提交前中止并返回 `training data preflight failed for <bucket>/<file>: <服务端信息>`，不会再创建任务记录；只有用户明确接受坏数据时才追加 `--allow-invalid-data` 提交。不要为了让流程继续而主动加这个 flag，也不要把它当作校验通过。
+- 估算被跳过（自定义模型、没有可识别的训练输入）不属于 preflight 失败，不会触发中止；此时如实说明"未校验"。
 - 校验失败时，根据返回的错误定位；需要理解字段要求或修复数据时，再读取火山方舟[模型精调数据集格式说明](https://www.volcengine.com/docs/82379/1099461?lang=zh)对应章节。修复后对相同模型配置重新执行 `dataset validate`。
 - 命令不可用、鉴权/网络失败、模型未提供 schema 或校验未完成时，明确“未完成校验”及原因，不将基础检查、文档比对或用户确认格式当作校验通过。只请求补充缺失信息，不自动安装/升级 CLI 或提交训练。
 

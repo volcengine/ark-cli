@@ -5,9 +5,10 @@
 > **⚠️ 写操作 + 计费：** 个人版/席位套餐/共享包 `plans buy` 全部使用自动扣款（`IsAutoPay=true` / `AutoPay=true`）；成功以 `order_number` 为准，自动支付未完成时返回 `payment_failed`。**不要替用户做选择**：`--plan`、`--type`、`--duration`、团队版/共享包 `--quantity` 必须由用户明确给出。
 
 > **🔒 协议闸门 (强制流程，agent 必须遵守)：** 不传 `--yes` 时,本命令**不下单**，只返协议清单。Agent **必须**:
-> 1. 拿到 `agreements` 数组后,把每条协议的 `title` 和 `url` **逐条**展示给最终用户
-> 2. 等待用户**明确表达**"已阅读并同意全部协议"(不能用模糊措辞默认同意)
-> 3. 用户同意后才能加 `--yes` 重跑 `next_step` 字段里的命令
+> 1. 先检查 `price_status`；只有 `available` 才可展示 `total_amount_cny` 作为本次报价。`masked` / `unknown` 时折后总价字段缺省，不得补 0 或继续自动下单
+> 2. 拿到 `agreements` 数组后,把每条协议的 `title` 和 `url` **逐条**展示给最终用户
+> 3. 等待用户**明确表达**"已阅读并同意全部协议"(不能用模糊措辞默认同意)
+> 4. 价格可用且用户同意后才能加 `--yes` 重跑 `next_step` 字段里的命令
 >
 > **禁止**在用户没看过协议的情况下直接补 `--yes`。这是合规要求,跟 frontend 购买面板的 "我已阅读并同意《...》" checkbox 等价。
 
@@ -21,7 +22,7 @@
 | `--dry-run` | **Client Preview**:只输出本地执行计划,不联网、不询价、不下单 | 用户只想知道会执行什么;价格仍需走协议闸门 |
 | `--yes` | **真下单**:个人版/席位套餐/共享包全部自动扣款（`IsAutoPay=true` / `AutoPay=true`）；成功返回 `order_number` | 用户已确认协议 + 价格,真下单 |
 
-> **闸门里已经包含价格** — 不需要单独询价。一次调用同时拿到 `agreements` + `total_amount_cny` + `original_amount_cny`；展示后等待明确同意，再走 `next_step`。`--dry-run` 是本地计划预览，不提供服务端价格。
+> **闸门里已经包含价格状态** — 不需要单独询价。`price_status=available` 时同时读取 `total_amount_cny` + 可选 `original_amount_cny`；展示后等待明确同意，再走 `next_step`。`masked` / `unknown` 没有可用折后总价，不得当成 0 或自动下单。`--dry-run` 是本地计划预览，不提供服务端价格。
 
 ## 收参与协议披露模板
 
@@ -44,7 +45,8 @@
 协议确认
 购买/续费：<plan> / <tier>，<duration> 个月
 数量/目标席位：<quantity 或 seat_ids；个人版注明不适用>
-本次实付：¥<total_amount_cny>（有原价时同时列原价）
+price_status=available 时，本次实付：¥<total_amount_cny>（有原价时同时列原价）
+price_status=masked/unknown 时：折后价被屏蔽或未知，先核实价格，不进入 --yes 下单
 请阅读以下全部协议：
 - [<agreements[0].title>](<agreements[0].url>)
 - ... 按返回顺序逐条列出，不截断
@@ -143,6 +145,7 @@ arkcli plans buy --plan agent-plan-team --type agent-plan-team-shared-pool --qua
     {"title": "语音模型服务协议", "url": "https://www.volcengine.com/docs/6561/1866421?lang=zh"},
     {"title": "Harness权益说明和产品专用条款", "url": "https://www.volcengine.com/docs/82379/2516291?lang=zh"}
   ],
+  "price_status": "available",
   "total_amount_cny": 99.5,
   "original_amount_cny": 100.0,
   "confirm_text": "下单将立即扣款 (IsAutoPay=true)。请把上述协议链接展示给最终用户...",
@@ -167,7 +170,7 @@ arkcli plans buy --plan agent-plan-team --type agent-plan-team-shared-pool --qua
 }
 ```
 
-**闸门同时返回价格**:`total_amount_cny`(实付)+ `original_amount_cny`(原价,有折扣时低于原价)。Agent 应该把价格 + 协议一起展示给用户。
+**闸门同时返回价格状态**：`available` 表示 `total_amount_cny` 是可用实付价，`original_amount_cny` 是可选原价；`masked` 表示 IAM 屏蔽折后价，`unknown` 表示缺字段或 Result 等原因导致价格未知。后两者不输出 `total_amount_cny`，Agent 不得补 0、宣称免费或自动执行 `next_step --yes`，应先由有权限的管理员或控制台核实。真实零价必须同时满足 `price_status=available` 和 `total_amount_cny: 0`。价格可用时，Agent 把价格 + 协议一起展示给用户。
 
 **`agreements` 数组按 plan 类型不同**(agent-plan 系含 Harness 协议;团队版多一条对应套餐专用条款,不带《数据授权协议》)。**直接用返回值里的清单**,不要替换或省略。
 

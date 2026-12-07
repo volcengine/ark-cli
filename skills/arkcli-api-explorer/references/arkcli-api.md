@@ -141,13 +141,15 @@ arkcli api model.list_foundation_models --params '{"PageSize":10,"PageNumber":1}
 arkcli api model.list_foundation_models --params '{"PageSize":10,"PageNumber":1}' --transform 'Result.Items.#.Name'
 ```
 
-## 显式核对 GetModelChargeItem 原始契约
+## 核对模型计费项/开通状态
 
 仅当用户明确要求核对该 Action 的原始计费项或开通状态时，使用已注册的只读 operation：
 
+`model.get_model_charge_item` 已作为内部接口关闭。用产品命令取同一来源的计费项：
+
 ```bash
-arkcli api model.get_model_charge_item \
-  --params '{"FoundationModelName":"<actual-foundation-model-name>"}'
+arkcli pricing models --model <actual-foundation-model-name> --format json
+arkcli usage balance --type free-quota --format json   # 账号权益/开通状态
 ```
 
 先从同一身份下的权威模型结果取得真实 `Name`，不要把 DisplayName、Endpoint ID 或

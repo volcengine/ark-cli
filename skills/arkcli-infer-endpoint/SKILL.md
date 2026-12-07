@@ -133,6 +133,7 @@ arkcli infer endpoint list --mine --page-all --page-size 100 --format json
 - **参数互斥**：基础模型用 `--model <name>`（可配 `--version`），自定义模型（`cm-*`）用 `--custom-model-id <cm-id>`；两者互斥，必须按模型来源自动选对，不能两个都传、也不能把 `cm-*` 塞进 `--model` 或把基础模型名塞进 `--custom-model-id`。
 - **ep-\* 不是模型名**：用户给的是 Endpoint ID 却要问底层模型/能力时，先用 [`arkcli resources resolve`](../arkcli-resources/SKILL.md)（或 `infer endpoint get`）解析出绑定的模型引用，再按解析结果查能力；不要把 `ep-*` 直接传给 `models get` 或 `capability get`。
 - 查询失败原样报告，不把"未知"当"可部署"。详见 [`references/arkcli-infer-endpoint-capability.md`](references/arkcli-infer-endpoint-capability.md)。
+- **生命周期先于部署能力**：基础模型带 `--version` 查询时，输出还会给 `lifecycle`（`status` = Published / Retiring / Shutdown，含 `retiring_date`、`shutdown_date`、`replacement_model_id`）与 `lifecycle_gate`。`lifecycle_gate.blocked=true` 时不要继续创建：Shutdown 一律不可建；Retiring 只有模型单元（`--model-unit-id` / `--dedicated-to-ptu`）采购在退役窗口内仍可行，`allowed_with_model_unit` 为 true 才说明该例外可用。`models list/get` 读的是 CardView，没有生命周字段，不能拿它们的"查得到"当"可部署"；`models versions` 才是含 `status` 的权威来源。
 
 ## 创建与更新的参数契约
 

@@ -82,6 +82,7 @@ arkcli plans renew --plan agent-plan-team --type agent-plan-team-shared-pool --d
     {"title": "火山引擎数据授权协议", "url": "..."},
     ...
   ],
+  "price_status": "available",
   "total_amount_cny": 99.5,
   "original_amount_cny": 100.0,
   "confirm_text": "续费将立即扣款 (IsAutoPay=true)。请把上述协议链接展示给最终用户...",
@@ -91,6 +92,8 @@ arkcli plans renew --plan agent-plan-team --type agent-plan-team-shared-pool --d
 ```
 
 **`payment_mode`：** `auto` = 自动扣款（个人版/席位套餐/共享包）；`web` = BytePlus 引导到浏览器完成支付。共享包的 `confirm_text` 与个人版/席位套餐一致，`--yes` 会真实扣款。
+
+**先检查 `price_status`：** 只有 `available` 才能把 `total_amount_cny` 作为本次续费报价；`masked` 表示 IAM 屏蔽折后价，`unknown` 表示价格未知，这两种情况不会输出总价，不能补 0、宣称免费或自动执行 `next_step --yes`。真实零价是 `available` 加数值 `0`，与金额字段缺省不同。
 
 `tier` / `echo.tier`:从已有订阅 / 席位反查的当前档位 — agent 拿这个跟用户确认续费档位。
 

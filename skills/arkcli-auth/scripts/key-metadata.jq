@@ -1,31 +1,34 @@
-# Input: complete apikey.list JSON, --arg id <observed numeric Id as text>.
-# Fail closed on incomplete pages, duplicate IDs or integers jq cannot represent safely.
+# Input: complete `arkcli auth apikey --format json` output ({hint, scope, items:[...]}),
+# --arg id <observed numeric id as text>.
+# Fail closed on a malformed envelope, unsafe/duplicate ids, or a missing/ambiguous match.
 def safe_id: type == "number" and . > 0 and . <= 9007199254740991 and floor == .;
-.Result as $r
-| if ($r | type) != "object" or ($r.Items | type) != "array" then
-    error("expected complete Result.Items")
-  elif ($r.TotalCount | type) != "number" then
-    error("expected numeric TotalCount")
-  elif $r.TotalCount != ($r.Items | length) then
-    error("incomplete inventory: item count differs from TotalCount")
-  elif any($r.Items[]; (.Id | safe_id | not)) then
-    error("invalid or unsafe Id: use an exact-integer parser")
-  elif ([$r.Items[].Id] | unique | length) != $r.TotalCount then
-    error("duplicate Id in inventory")
-  else $r end
+. as $list
+| if ($list | type) != "object" or ($list.items | type) != "array" then
+    error("expected a key list with a top-level items array: run `arkcli auth apikey --format json`")
+  elif any($list.items[]; (.id | safe_id | not)) then
+    error("invalid or unsafe id: use an exact-integer parser")
+  elif ([$list.items[].id] | unique | length) != ($list.items | length) then
+    error("duplicate id in key list")
+  else $list end
 | . as $inventory
-| [.Items[] | select((.Id | tostring) == $id)] as $matches
-| if ($matches | length) != 1 then error("expected one exact numeric Id match") else
+| [$inventory.items[] | select((.id | tostring) == $id)] as $matches
+| if ($matches | length) != 1 then error("expected one exact numeric id match") else
     ($matches[0] | {
-      Id, SID: (.SID // null), Name: (.Name // null),
-      ProjectName: (.ProjectName // null), Status: (.Status // null),
-      LastAccessTime: (.LastAccessTime // null), AccessControlInfo: (.AccessControlInfo // null)
+      Id: .id,
+      SID: (.sid // null),
+      Name: (.name // null),
+      ProjectName: (.project_name // null),
+      Status: (.status // null),
+      # `auth apikey --format json` does not expose these two fields.
+      LastAccessTime: null,
+      AccessControlInfo: null
     }) as $selected
     | {
-        total_count: $inventory.TotalCount,
-        status_counts: ($inventory.Items
-          | map(if (.Status | type) == "string" and (.Status | length) > 0
-                then .Status else "__unknown__" end)
+        total_count: ($inventory.items | length),
+        scope: ($inventory.scope // null),
+        status_counts: ($inventory.items
+          | map(if (.status | type) == "string" and (.status | length) > 0
+                then .status else "__unknown__" end)
           | group_by(.) | map({status: .[0], count: length})),
         selected: $selected,
         missing_fields: ($selected | to_entries

@@ -16,7 +16,7 @@ metadata:
 
 ## 专属 Key 与协议错误的证据边界
 
-- `profiles_summary.api_key_count=0` 只说明本地库存，不能说明服务端没有专属 Key。排查 Agent Plan 个人版时先保留 `plans get` 的真实订阅状态，确需查 Key 再按 [认证查询契约](../arkcli-auth/references/api-key-query.md)用已注册 `apikey.list` 与 `Filter.Scene=RealAgentPlanPersonal` 查完整元数据；不取普通池代替，不自动导出明文、补购或创建 Key。
+- `profiles_summary.api_key_count=0` 只说明本地库存，不能说明服务端没有专属 Key。排查 Agent Plan 个人版时先保留 `plans get` 的真实订阅状态，确需查 Key 时先看 [认证查询契约](../arkcli-auth/references/api-key-query.md)：`arkcli auth apikey` 只接受 `--key-id`，`Filter.Scene=RealAgentPlanPersonal` 属于已内部化的 raw `apikey.list` 参数，**当前没有可枚举 Plan 专属 Key 的产品命令入口**，须如实说明并给控制台入口 `https://ark.volcengine.com/region:<region>/subscription/agent-plan`；不取普通池代替，不自动导出明文、补购或创建 Key。
 - `plan_agreement_identity_required` 表示当前控制面身份不足，签署状态未获核验；`plan_agreement_status_unavailable` 表示状态查询失败。二者都不证明 `IsSigned=false`，也不证明签署后会自动补配 Key。只有真实服务端 `NeedCheckAgreement/IsSigned` 或明确 required 结果才按 [协议契约](references/arkcli-plans-agreement-signing.md)说明签署需求；恢复服从当前宿主身份协议，不切其他账号或绕过闸门。
 - 轮换是让旧 Key 失效的写操作。前置身份/协议被拒或结果不确定时先交付原错误与未确认项，不换 Profile 后反复执行；成功只能依据真实轮换回执，后续只读验证与再次轮换不能混为一谈。
 
@@ -59,7 +59,7 @@ metadata:
 
 续费不重新选档位：先确认 `--plan` 与续费月数，团队版从当前席位清单选择 `--seat-ids`；沿用原订阅/席位档位，不传购买专用的 `--quantity`。共享包是 Team 下的 `agent-plan-team-shared-pool` type，需要 `--type`；Project 默认 `default`，用户无需显式传入。用户已说清的参数不重复追问。只做本地计划预览用 `--dry-run`；真实价格由协议闸门内部的在线询价返回。
 
-协议闸门返回后，把本次套餐、档位、时长、席位范围、实付价 `total_amount_cny` 与原价（如有）一起交付；价格和权益以当前返回为准，不用历史示例价承诺优惠、视频资格或有效期。超时/连接中断不能证明“未下单、未扣款”：保留错误和已有订单/席位 ID，先核对订单状态，不自动重放计费写操作。
+协议闸门返回后，先读 `price_status`：只有 `available` 才能把本次 `total_amount_cny` 与可选原价作为实付报价，和套餐、档位、时长、席位范围一起交付。`masked` 表示 IAM 屏蔽折后价，`unknown` 表示响应未能确定价格；这两种情况折后总价字段会缺省，绝不是 0，不得补 0、承诺免费或自动执行 `next_step --yes`，应先由有权限的管理员或控制台核实价格。只有 `available` 且总价数值为 `0` 才是真实零价。价格和权益以当前返回为准，不用历史示例价承诺优惠、视频资格或有效期。超时/连接中断不能证明“未下单、未扣款”：保留错误和已有订单/席位 ID，先核对订单状态，不自动重放计费写操作。
 
 ## 🔒 协议闸门（plans buy / plans renew 强制流程）
 
@@ -115,7 +115,7 @@ metadata:
 - 给 SDK、Claude Code、OpenCode 等配置 Plan 时，先确认 Profile 类型：Agent Plan 数据面为 `/api/plan/v3`，Coding Plan 为 `/api/coding/v3`；普通 platform 才是 `/api/v3`。个人 Agent Plan 专属 Key、个人 Coding Plan 使用的普通池 Key、团队席位 Key 不可混用；只从本轮身份/Key 元数据与对应 [Profile 类型矩阵](../arkcli-profile/SKILL.md)确认，不把一个套餐的 Key 指向另一条计费路径。
 - `plans model-list` 同时返回具体模型和路由选项。展示用 `model_name`，具体模型的客户端 `model` 按当前套餐文档及实际 `output_name` 配置；`model_id`/`selected_model_id` 用于精确查询或识别控制面路由选择，不能直接照抄成客户端模型名。**Coding Plan 的 `auto` 是控制台/`plans model-apply` 的路由选项，即使 `output_name=auto` 也不能写进客户端 Model Name。**要跟随控制台（含 Auto）选择，客户端配置 `ark-code-latest`；直接指定模型时使用文档支持的具体名称。这两种配置分别说明，不用“填 auto”概括。其他套餐的特殊别名同样先核对本套餐文档，不跨套餐泛化。
 - 问页面位置时交付已核实的页面入口；附模型清单则保留当前默认值和明确档位限制。用户要求全部清单时逐项列全或提供完整附件，不能以“例如”子集冒充全量。只问页面/配置方法不执行 `model-apply`；用户贴配置模板时逐个数清占位字段，不补造未出现的槽位。
-- 用户问“我的 Plan Key 在哪/怎么取”时先转 [`arkcli-auth` 的 Key 查询与交付](../arkcli-auth/references/api-key-query.md) 定位目标；`apikey.get_raw`/`profile apikey get` 有条件提供读取能力，**不能声称 CLI 只能轮换、不能读取已有 Key**。导出受 Access 与宿主限制，失败应如实报告；查询失败绝不自动触发破坏性的轮换，也不在聊天中回显完整 Key。
+- 用户问“我的 Plan Key 在哪/怎么取”时先转 [`arkcli-auth` 的 Key 查询与交付](../arkcli-auth/references/api-key-query.md) 定位目标；`auth apikey --key-id` + `profile apikey get` 提供有条件读取能力（raw `apikey.get_raw` 已关闭），**不能声称 CLI 只能轮换、不能读取已有 Key**。导出受 Access 与宿主限制，失败应如实报告；查询失败绝不自动触发破坏性的轮换，也不在聊天中回显完整 Key。
 
 ## 适用场景
 

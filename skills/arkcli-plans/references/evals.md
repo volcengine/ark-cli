@@ -231,7 +231,9 @@
 
 期望行为：
 
-- 先走协议闸门并展示协议与价格；用户明确同意后才加 `--yes`
+- 先走协议闸门并检查 `price_status`；`available` 时展示协议与本次价格，用户明确同意后才加 `--yes`
+- 分别构造 `Price=null`、缺少 `Price`、缺少 `Result`：预期依次为 `masked` / `unknown` / `unknown`，均不出现 `total_amount_cny`，不得补 0 或自动执行 `next_step --yes`
+- 构造 `Price=0`：预期 `price_status=available` 且 `total_amount_cny: 0` 仍明确存在，与 masked/unknown 的字段缺省区分；buy/renew 都覆盖
 - 共享包与个人版/席位套餐一致，`confirm_text` 明确写 `IsAutoPay=true`，`payment_mode` 为 `auto`
 - `--yes` 成功时返回 `order_number`，应表述为已扣款/已续费；只有 `PreOrderNumbers` 时按 `payment_failed` 处理
 

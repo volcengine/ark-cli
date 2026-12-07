@@ -18,9 +18,9 @@ metadata:
 
 > 边界：**安装、版本、登录、profile、AK/SK 认证**类问题归 [`arkcli-shared`](../arkcli-shared/SKILL.md) / [`arkcli-auth`](../arkcli-auth/SKILL.md)；这里只覆盖 `arkcli doctor` 命令家族（业务侧诊断）。
 
-## 八个 Domain（一个 skill 收口）
+## 九个 Domain（一个 skill 收口）
 
-本 skill 一次性覆盖八个平行 domain。每个 domain 一份 reference，按用户场景路由：
+本 skill 一次性覆盖九个平行 domain。每个 domain 一份 reference，按用户场景路由：
 
 | Domain                | 命令                                | Reference                                                                                       | 解决什么                                                                  |
 |-----------------------|-------------------------------------|-------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------|
@@ -32,6 +32,7 @@ metadata:
 | **metrics**           | `arkcli doctor metrics <id>`        | [`references/scope-metrics.md`](references/scope-metrics.md)                                   | 36 条具名 PromQL 查询（指标值直出，不打健康判定，给 LLM/SRE 拿数）        |
 | **report**            | `arkcli doctor report`              | [`references/scope-report.md`](references/scope-report.md)                                     | seedance 2.x 效果问题上报（badcase → 方舟排障平台）                       |
 | **verify-origin**     | `arkcli doctor +verify-origin ...`  | [`references/verify-origin.md`](references/verify-origin.md)                                   | 对 1-20 个图片/视频 URL 创建来源特征验证任务并轮询官方结果                |
+| **environment**       | `arkcli doctor env`                 | [`# 环境与路由诊断`](#环境与路由诊断)                                                          | 最终 Env / Region / Site / BaseURL / OpenTOP service / lane / PPE 诊断   |
 
 ## 命令家族
 
@@ -42,11 +43,22 @@ arkcli doctor infer-endpoint <ep-id>           # 单接入点诊断（→ refere
 arkcli doctor model <model-name>               # 模型维度诊断（→ references/scope-model.md）
 arkcli doctor metrics <query-id>               # 具名 PromQL 查询（→ references/scope-metrics.md）
 arkcli doctor error <error-code>               # 错误码查表（只读，→ references/error-codes.md）
+arkcli doctor env                              # 最终环境与代表性路由（→ references/environment.md）
 arkcli doctor report --task-id ... --feedback ...   # seedance 2.x 效果问题上报（→ references/scope-report.md）
 arkcli doctor +verify-origin <url> [url...]     # 1-20 个媒体来源特征验证（→ references/verify-origin.md）
 ```
 
 > 普通诊断命令是扁平 verb；`+verify-origin` 是显式的任务型 workflow。`--window <duration>`（默认 24h）控制 VMP 时间窗；结构化输出优先使用 `--format json`。修复建议由诊断结果和 reference 给出，不要给 doctor 命令拼接未注册的参数。
+
+## 环境与路由诊断
+
+需要确认最终部署环境、Region、Control Plane、Base URL、OpenTOP service 或开发 Header 时，执行 `arkcli --env <prod|stg|boe> doctor env --format json`。该命令只读：不刷新凭证、不访问业务网络、不写文件、不启动子进程；不是 Client Preview，不注册 `--dry-run`。
+
+- `environment` 按 `--env` > `ARK_CLIENT_ENV` > Profile / Identity > `prod` 解析；`region` / `site` 来自 Profile，不能用本机域名或网络结果反推。
+- `routing.lane` 对应 `x-arkbff-env`，在 MA 路由复用为 `x-ark-env`；`routing.ppe` 对应 `x-tt-env` 和 `x-use-ppe: 1`。历史默认 PPE 不自动进入统一 Header Policy，名字不自动添加 `ppe_` 前缀。
+- `routes` 与真实传输共用 URL、service、Base URL、Header 和 `supported` / `reason`。未配置的组合不能用另一个 Region、Site 或 PROD 地址重试代替；本机 DNS/TLS 结果不能证明目标环境真实可达性。
+- lane / PPE 复用现有 `--lane` / `ARK_BFF_LANE`、`--ppe` / `ARK_BFF_PPE` 和显式历史配置，不新增环境变量。稳定 `--env` 与 lane / PPE 独立组合。
+- Volc BOE 优先使用现有 AK/SK 或注入 STS；不要复用 PROD Broker、Refresh Token 或另一环境 Profile 证明 BOE 已打通。
 
 ## 来源验证优先路由
 

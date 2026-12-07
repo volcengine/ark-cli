@@ -10,6 +10,7 @@ description: arkcli gen get / list / delete 与本地 gallery 管理命令的 re
 ## 何时使用
 
 - `gen get <task-id>` —— 已经有 `task_id`，想拿回任务的最新状态（含 `output_url` / `usage` / `error`）。**任务一旦 `succeeded`，`gen get` 会把产物自动下载到本地**（默认当前目录，文件名 `<task-id>.mp4`），跟 `+gen --wait` 的落地行为一致；`--save-to=""` 可关闭。
+- 3D 任务（Seed3D，`content.file_url`）：`gen get` 输出扁平任务对象（没有 `task.` 外层），顶层读 `kind`（`"3d"`）、`status.phase`、`output_url`、`local_path`、`file_format`、`geometry_quality`、`texture_resolution`、`usage.geometry_tokens` / `usage.texture_tokens` 和原样的 `raw`；成功时下载 zip 到 `<task-id>.zip`（以 URL 扩展名为准），不自动打开；旧 1.x/2.x 任务同样适用。Seed3D 3.0 的 `gen list` 必须走 `--modality 3d --model ep-...` 的游标分页，详见 [`arkcli-gen-3d.md`](arkcli-gen-3d.md)。
 - `gen list` —— 列出当前账户下的异步任务，支持按 `status` / `model` / `service-tier` / `task-id` 过滤。
 - `gen delete <task-id>` —— 删除一个已完成的任务记录。**破坏性写操作，不可逆；非交互场景必须带 `--yes`**
 - `gen gallery list` —— 查看 `+gen` 自动归档的本地图片与磁盘占用。

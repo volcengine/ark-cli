@@ -8,7 +8,7 @@
 | `--profile` | 选择本次调用的持久上下文；控制面和数据面都可使用 |
 | `--api-key` | 仅覆盖本次数据面调用的 ARK API Key |
 | `--base-url` | 仅覆盖本次数据面调用的 API Base URL |
-| `--env` | 选择控制面环境：`prod` 或 `stg` |
+| `--env` | 选择控制面环境：`prod`、`stg` 或 `boe`（具体协议以 `doctor env` 为准） |
 | `--format` | 输出格式 |
 | `--transform` | 对输出做路径提取 |
 | `--page-all` | 自动翻页 |
@@ -39,6 +39,9 @@
 - 只有 API Key + 模型名时，CLI 仅在该 Key 唯一匹配本地 profile 时推导 plan lane；无法唯一匹配就要求补 Base URL/Endpoint 或显式选择 profile，绝不根据 `ark-*` 文本猜 Key 类型。
 - Endpoint 只有在当前/兼容 profile 能提供 paygo Key 时才可直接调用；显式 `--profile` 不兼容时是硬错误，不静默借别的 profile。
 - 控制面或本地命令不消费这两个数据面 flag：显式传入会 fail-fast；环境变量在这些命令中被忽略。
+- Env：`--env` > `ARK_CLIENT_ENV` > Profile / Identity Env > `prod`。lane 复用 `--lane` / `ARK_BFF_LANE` 与显式 `ARKBFF_PPE_NAME`；PPE 复用 `--ppe` / `ARK_BFF_PPE` 与显式 `NODEBFF_PPE_NAME`。历史默认 PPE 不自动进入统一 Header Policy。
+- lane 对应 `x-arkbff-env`，在 MA 路由复用为 `x-ark-env`；PPE 对应 `x-tt-env` 和 `x-use-ppe: 1`。
+- 使用 `arkcli doctor env --format json` 核对最终 Env、Region、Site、Base URL、OpenTOP service 和 Header。它是只读诊断，不注册 `--dry-run`。
 - `ARK_REGION` / `ARK_PROJECT_NAME` 不再是运行时覆盖入口。修改持久上下文应创建/切换 Profile；火山老状态中的产品 `.env` Project 只作旧 Profile 缺字段时的兼容兜底。
 
 完整的五类 Profile × 三模态矩阵、组合决策和 Client Preview 边界见

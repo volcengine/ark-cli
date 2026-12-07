@@ -51,7 +51,8 @@ metadata:
 - 目录摘要仍用于 provenance 和默认卸载保护，不再阻断安装升级；安装在 staging/backup 中完成并保持事务性，失败时回滚，不产生半套新旧 Skills
 - 历史 BytePlus candidate 的 `arkcli-managed-agent` 若存在于旧 manifest，会作为退出 catalog 的旧 Skill 删除；canonical `arkcli-agent` 作为当前官方名称安装。这是统一 catalog 规则的结果，不再需要产品特判
 - `--path <skills-dir>` 是隔离安装：相对路径按当前 `PWD` 解析，绝对路径原样使用；只在该目录收敛当前 catalog 和旧 manifest，并保留其他不同名条目。它**不**扫描 agent、不清 legacy 私有目录、不删除 `byted-ark-*` conflicting skills、不 patch Claude/opencode 等 harness 配置
-- **默认还会移除两个抢路由的第三方生成 skill**：`byted-ark-seedance-skill` / `byted-ark-seedream-skill`（按**精确名**匹配，不误伤其他 `byted-*`）。原因：它们的 description 带"推荐优先"+逐字触发词，会在"生图/生视频"意图上压过 `arkcli +gen`，且自身要独立 `ark-` API Key，赢了路由反而失败。移除后生成类意图统一落 `arkcli +gen`（用登录态 profile 凭证，跟视频一样能成）。日志显式打印 `removed N conflicting (...)`，非静默。要保留它们：`arkcli +connect --keep-conflicting`
+- **默认不删除任何第三方 skill**：`byted-ark-seedance-skill` / `byted-ark-seedream-skill` 的 description 带“推荐优先”+逐字触发词，会在“生图/生视频”意图上压过 `arkcli +gen`，且自身要独立 `ark-` API Key；但**安装 arkcli 不等于授权卸载别人的 skill**。它们存在时 `+connect` 只打印 `kept N conflicting (...)`，并在 summary 的 `conflicts_kept` 里列名。
+- 只有**用户明确点名这两个 skill 并同意移除**后才允许执行移除：1.0.77+ 带 `--remove-conflicting` 重跑；1.0.76 及更早版本改为不带 `--keep-conflicting` 重跑。该 flag 按精确名匹配，不误伤其他 `byted-*`；`--path` 模式永不删除它们。`--keep-conflicting` 在新版本保留为兼容 no-op，因此在 1.0.76 上自动安装必须显式带上它。
 - `uninstall` 默认只删除 ownership manifest 中记录且摘要未变化的 managed skills；只有显式 `--purge-prefix` 才恢复旧式全前缀删除
 - 多个 agent 共享同一个 skills 目录时，按路径**自动去重**，只更新一次 ownership manifest
 - **多路径扫描特例**：Codex 同时扫 `~/.codex/skills`(CODEX_HOME) 和共享的 `~/.agents/skills`；Pi 同时扫 `~/.pi/agent/skills` 和共享的 `~/.agents/skills`。若两处都装 arkcli，会把每个 skill 列**两遍**或报同名冲突。因此 `+connect` 把 Codex / Pi 的 skill 都装进共享的 `~/.agents/skills`(与 cline/warp 去重成一份)，靠 `~/.codex` / `~/.pi/agent` 目录存在来检出对应 agent；legacy 私有目录只删除带旧 manifest 的 owned Skills，或与当前官方树逐字节一致的迁移副本，未知/修改过的同前缀条目保留
