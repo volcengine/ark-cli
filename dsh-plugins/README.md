@@ -67,6 +67,10 @@ npx -y @deepseek-ai/dsh plugin --profile web remove ark-managed-agents
 npx -y @deepseek-ai/dsh plugin --profile web remove ark-plan-api
 ```
 
+## Releasing / 发布
+
+See [RELEASING.md](./RELEASING.md): the artifact is built, not this repository, so the metadata here is what ships. Run `node dsh-plugins/scripts/verify-tarball.mjs <tarball>` on the bytes before uploading.
+
 ## Documentation / 文档
 
 <https://www.volcengine.com/docs/82379>
