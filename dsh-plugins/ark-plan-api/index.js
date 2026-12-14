@@ -24,6 +24,13 @@
  * repair runs after every config reload, because editing one provider in the
  * Models page also replaces the entry's `config` in that layer.
  *
+ * Canonical location: the internal plugin build tree ships this file as the
+ * package entry (`ark-plan-api/index.js`). Keep the two copies identical: this
+ * repository's copy is what reviewers and `npm pack` from here see, and the
+ * build copy is what users get. `test/routes.test.mjs` pins this file to
+ * `cordis.patch.yml`, `dsh-plugins/scripts/verify-tarball.mjs` pins the built
+ * artifact to both.
+ *
  * @module ark-plan-api
  */
 
