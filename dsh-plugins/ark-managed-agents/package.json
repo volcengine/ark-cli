@@ -1,6 +1,6 @@
 {
   "name": "@volcengine/ark-managed-agents",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Volcengine Ark Managed Agents plugin for DeepSeek Harness (DSH): a Managed Agents settings tab plus tools to dispatch tasks to Ark cloud Managed Agents and retrieve their trajectory, result, and artifacts.",
   "type": "module",
   "license": "Apache-2.0",

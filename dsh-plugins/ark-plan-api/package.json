@@ -1,6 +1,6 @@
 {
   "name": "@volcengine/ark-plan-api",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Volcengine Ark provider plugin for DeepSeek Harness (DSH): registers Agent Plan, Coding Plan, and postpaid routes on the native pi-ai adapter so Ark models appear in the model picker.",
   "type": "module",
   "license": "Apache-2.0",
@@ -50,5 +50,11 @@
     ".": "./index.js",
     "./cordis.patch.yml": "./cordis.patch.yml",
     "./package.json": "./package.json"
+  },
+  "devDependencies": {
+    "yaml": "^2.8.1"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
   }
 }

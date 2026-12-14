@@ -33,7 +33,7 @@ npx -y @deepseek-ai/dsh plugin --profile web add @volcengine/ark-managed-agents
 ### From GitHub Release
 
 ```sh
-npx -y @deepseek-ai/dsh plugin --profile web add https://github.com/volcengine/ark-cli/releases/download/dsh-plugins%2Fv0.1.0/ark-managed-agents.tgz
+npx -y @deepseek-ai/dsh plugin --profile web add https://github.com/volcengine/ark-cli/releases/download/dsh-plugins%2Fv0.1.1/ark-managed-agents.tgz
 ```
 
 ### Via awesome-dsh-plugin registry
@@ -83,6 +83,33 @@ After restart, the following tools (prefixed `mcp__ark_ma__`) are available to t
 `toolCallTimeoutMs` is set to 5 minutes (300000 ms) to accommodate long-running agent tasks.
 
 工具调用超时设为 5 分钟（300000 ms），以适配长时间运行的 Agent 任务。
+
+## Troubleshooting / 排障
+
+### DSH 无法启动，日志出现 `loaded without registering ... via __ModuleLoader__.load`
+
+DSH 的客户端模块表以**包名**作为条目 id（`dsh-client-modules` 解析 manifest 得到行 id，只剥掉结尾的 `/client`）。0.1.0 的客户端 bundle 用裸名 `ark-managed-agents` 注册，与
+`@volcengine/ark-managed-agents` 不匹配，于是加载失败并中断启动。0.1.1 已修正为包名注册。
+
+DSH keys its client module table by **package name** (dsh-client-modules derives the row id from the resolved manifest and only strips a trailing `/client`). 0.1.0 registered the client bundle under the bare name `ark-managed-agents`, which never matched `@volcengine/ark-managed-agents`, so the bundle loaded without registering and DSH failed to boot. 0.1.1 registers under the package name.
+
+### 只想要 MCP 工具，不需要设置页
+
+不想装载客户端界面时，在 profile 的 `cordis.patch.yml` 里禁用客户端那一行即可；MCP 工具仍会注册：
+
+To keep the MCP tools without the UI, disable the client row in your profile patch — the `mcp__ark_ma__*` tools keep working:
+
+```yaml
+# ~/.dsh/profiles/<name>/cordis.patch.yml
+- id: '@volcengine/ark-managed-agents'
+  disabled: true
+```
+
+### 设置页缺失某个入口也不该影响启动
+
+客户端 bundle 对宿主未提供的 slot 只打印告警、不再抛错，因此宿主版本差异不会导致整个应用起不来。
+
+The client bundle now warns instead of throwing when a host build does not publish one of the slots it wants, so a version difference can no longer take the app down.
 
 ## Requirements / 前置条件
 
