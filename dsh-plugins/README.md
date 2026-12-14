@@ -27,8 +27,8 @@ npx -y @deepseek-ai/dsh plugin --profile web add @volcengine/ark-managed-agents
 ### From GitHub Release
 
 ```sh
-npx -y @deepseek-ai/dsh plugin --profile web add https://github.com/volcengine/ark-cli/releases/download/dsh-plugins%2Fv0.1.0/ark-plan-api.tgz
-npx -y @deepseek-ai/dsh plugin --profile web add https://github.com/volcengine/ark-cli/releases/download/dsh-plugins%2Fv0.1.0/ark-managed-agents.tgz
+npx -y @deepseek-ai/dsh plugin --profile web add https://github.com/volcengine/ark-cli/releases/download/dsh-plugins%2Fv0.1.1/ark-plan-api.tgz
+npx -y @deepseek-ai/dsh plugin --profile web add https://github.com/volcengine/ark-cli/releases/download/dsh-plugins%2Fv0.1.1/ark-managed-agents.tgz
 ```
 
 This downloads the prebuilt tarballs from [GitHub Releases](https://github.com/volcengine/ark-cli/releases) and installs them into the `web` profile.
@@ -66,6 +66,10 @@ npx -y @deepseek-ai/dsh plugin --profile web add ./dsh-plugins/ark-managed-agent
 npx -y @deepseek-ai/dsh plugin --profile web remove ark-managed-agents
 npx -y @deepseek-ai/dsh plugin --profile web remove ark-plan-api
 ```
+
+## Releasing / 发布
+
+See [RELEASING.md](./RELEASING.md): the artifact is built, not this repository, so the metadata here is what ships. Run `node dsh-plugins/scripts/verify-tarball.mjs <tarball>` on the bytes before uploading.
 
 ## Documentation / 文档
 

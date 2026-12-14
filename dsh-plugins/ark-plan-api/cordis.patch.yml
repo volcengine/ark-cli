@@ -4,33 +4,42 @@
 # ark-plan-api — DeepSeek Harness bundle patch
 #
 # Registers Volcengine Ark provider routes on the shared pi-ai adapter
-# (`@deepseek-ai/dsh-llm-pi-ai`, mounted dormant by dsh-base). Because these
-# providers are supplied here as the settings *base* layer, they show up in the
-# native model picker the moment this bundle is composed — the user only has to
-# add an API key (the web Models page writes it to the credential name each
-# route references via `apiKeyEnv`). Anything the user later edits in
-# `settings.yaml` deep-merges on top of these defaults per provider key.
+# (`@deepseek-ai/dsh-llm-pi-ai`, mounted dormant by dsh-base) as the settings
+# *base* layer, so the routes show up in the native model picker the moment
+# this bundle is composed — the user only has to add an API key (the Models
+# page writes it to the credential each route references via `apiKeyEnv`).
 #
-# Provider routes (from the product spec):
-#   ark-agent-plan-cn        Agent Plan (cn-beijing)        https://ark.cn-beijing.volces.com/api/plan
-#   ark-coding-plan-cn       Coding Plan (cn-beijing)       https://ark.cn-beijing.volces.com/api/coding
-#   ark-coding-plan-byteplus Coding Plan (BytePlus/海外)    https://ark.ap-southeast.bytepluses.com/api/coding
-#   ark-cn                   后付费 API (cn-beijing)         https://ark.cn-beijing.volces.com/api/v3/compatible
-#   ark-byteplus             后付费 API 海外 (BytePlus)      https://ark.ap-southeast.bytepluses.com/api/v3/compatible
+# Layer caveat, and why `index.js` also runs:
+# DSH applies patch layers in order (bundle layers -> the profile's own
+# `cordis.patch.yml` -> launcher) and a patch replaces the whole `config` of the
+# row it targets instead of deep-merging it (`@deepseek-ai/dsh-app-boot`,
+# applyPatches: `target[key] = value`). Anyone who declares providers of their
+# own — including `arkcli helper configure deepseek-harness`, which writes
+# exactly that layer — therefore replaces `llm-pi-ai.config` wholesale and the
+# routes below vanish without a warning. That is why this package also ships a
+# host entry (`index.js`) that re-adds any missing route through the settings
+# service, which merges into the winning profile layer instead of losing to it.
 #
-# Default wire protocol is `anthropic-messages` (the Messages API). pi-ai hands
-# `baseURL` straight to the Anthropic SDK, which appends `/v1/messages`, so the
-# base URLs below intentionally omit the `/v1` suffix.
+# Provider routes (OpenAI-compatible data plane, the same endpoints ArkCLI's
+# own `helper configure deepseek-harness` writes):
+#   ark-agent-plan-cn         Agent Plan (cn-beijing)     https://ark.cn-beijing.volces.com/api/plan/v3
+#   ark-coding-plan-cn        Coding Plan (cn-beijing)    https://ark.cn-beijing.volces.com/api/coding/v3
+#   ark-coding-plan-byteplus  Coding Plan (BytePlus)      https://ark.ap-southeast.bytepluses.com/api/coding/v3
+#   ark-cn                    Postpaid API (cn-beijing)    https://ark.cn-beijing.volces.com/api/v3
+#   ark-byteplus              Postpaid API (BytePlus)      https://ark.ap-southeast.bytepluses.com/api/v3
 #
-# A row patch replaces the whole `config` of the targeted row; dsh-base mounts
-# `llm-pi-ai` with no config, so restating only `providers` here is safe.
+# API protocol: `openai-completions`. This is deliberate — DSH's model
+# discovery sends `x-api-key` for `anthropic-messages` routes and only
+# `Authorization: Bearer` for the OpenAI protocols, and Ark's `/models` listing
+# accepts the bearer form only. With `openai-completions`, "Fetch available
+# models" interrogates `{baseURL}/models` with a bearer token, which is exactly
+# the endpoint Ark serves. (Agent Plan exposes no `/models` route at all, so
+# its list stays the declared one below; discovery fails there with a 404 but
+# the routes are fully usable.)
 #
-# The leading `insert` adds this bundle's own inert carrier row (name:
-# '@volcengine/ark-plan-api', whose index.js exports name/apply and does nothing)
-# so the bundle owns a Loader entry with a live root fiber — that is what makes
-# it appear in Settings › Plugins › Plugin list (the host plugin-inventory
-# enumerates Loader entries). It does not change provider behaviour: the
-# providers are still injected via the `llm-pi-ai` row patch below.
+# The leading `insert` also adds this bundle's own carrier row (name:
+# '@volcengine/ark-plan-api'), which is what makes it appear in
+# Settings > Plugins > Plugin list.
 # ============================================================================
 
 - insert:
@@ -45,8 +54,8 @@
       ark-agent-plan-cn:
         displayName: Ark Agent Plan
         apiKeyEnv: ARK_AGENT_PLAN_CN_API_KEY
-        api: anthropic-messages
-        baseURL: https://ark.cn-beijing.volces.com/api/plan
+        api: openai-completions
+        baseURL: https://ark.cn-beijing.volces.com/api/plan/v3
         models:
           - id: doubao-seed-evolving
             name: Doubao Seed Evolving (Agent Plan)
@@ -103,8 +112,8 @@
       ark-coding-plan-cn:
         displayName: Ark Coding Plan
         apiKeyEnv: ARK_CODING_PLAN_CN_API_KEY
-        api: anthropic-messages
-        baseURL: https://ark.cn-beijing.volces.com/api/coding
+        api: openai-completions
+        baseURL: https://ark.cn-beijing.volces.com/api/coding/v3
         models:
           - id: doubao-seed-2.1-pro
             name: Doubao Seed 2.1 Pro (Coding Plan)
@@ -153,8 +162,8 @@
       ark-coding-plan-byteplus:
         displayName: Ark Coding Plan (BytePlus)
         apiKeyEnv: ARK_CODING_PLAN_BYTEPLUS_API_KEY
-        api: anthropic-messages
-        baseURL: https://ark.ap-southeast.bytepluses.com/api/coding
+        api: openai-completions
+        baseURL: https://ark.ap-southeast.bytepluses.com/api/coding/v3
         models:
           - id: doubao-seed-2.1-turbo
             name: Doubao Seed 2.1 Turbo (Coding Plan BytePlus)
@@ -171,8 +180,8 @@
       ark-cn:
         displayName: Ark (后付费)
         apiKeyEnv: ARK_CN_API_KEY
-        api: anthropic-messages
-        baseURL: https://ark.cn-beijing.volces.com/api/v3/compatible
+        api: openai-completions
+        baseURL: https://ark.cn-beijing.volces.com/api/v3
         models:
           - id: doubao-seed-2.1-pro
             name: Doubao Seed 2.1 Pro
@@ -194,8 +203,8 @@
       ark-byteplus:
         displayName: Ark BytePlus (后付费)
         apiKeyEnv: ARK_BYTEPLUS_API_KEY
-        api: anthropic-messages
-        baseURL: https://ark.ap-southeast.bytepluses.com/api/v3/compatible
+        api: openai-completions
+        baseURL: https://ark.ap-southeast.bytepluses.com/api/v3
         models:
           - id: doubao-seed-2.1-turbo
             name: Doubao Seed 2.1 Turbo (BytePlus)
