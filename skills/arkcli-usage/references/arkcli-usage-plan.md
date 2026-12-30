@@ -62,7 +62,7 @@ arkcli usage plan --plan agent-plan-team --type agent-plan-team-shared-pool
    - **Team × 2** 走 `GetSeatInfo(Scene="agent_plan_enterprise" / "")`(企业版不在 ListSubscribeTrade 暴露,实测返 null;改通过 caller seat 绑定状态探)
    - **Shared pool** 仅企业管理员:先解析管理员身份,再走 `ListSeatInfos(BizInfo=shared, BillingStatus=[Running])` 找 Project 影子席位；非管理员不探测、不展示
 2. 探到的桶下发对应 usage RPC:
-   - `agent-plan` (personal) → `GetAFPUsage`
+   - `agent-plan` (personal) → `GetAgentPlanAFPUsage`；Action 不可用或当前身份没有该 Action 权限时回退到 `GetAFPUsage`，仍报告普通用量，奖励状态未知。
    - `coding-plan` (personal) → `GetCodingPlanUsage`
    - `agent-plan-team` → 已经拿到 SeatID → `GetSeatAFPUsage(SeatIDs=[id])`
    - `coding-plan-team` → 已经拿到 SeatID → `GetSeatInfoUsage(SeatID=id, Scene="")`
@@ -144,10 +144,14 @@ viewer.project_name = active project
 | `subscribed` | 当前身份是否有有效订阅。AgentPlan: `Result != nil`; CodingPlan: `QuotaUsage` 数组非空 |
 | `periods[].label` | AgentPlan: `5h` / `weekly` / `monthly`(后端返的 `daily` 不展示)。CodingPlan: `session` / `weekly` / `monthly`,按 canonical order 稳定排序 |
 | `periods[].used` / `total` | AgentPlan 给的是绝对值,CodingPlan 后端只返 `Percent`,`used`/`total` 字段缺(JSON 通过 `omitempty` 不出现) |
-| `periods[].percent` | 已用百分比(0-100). AgentPlan 由 `used/total*100` 算; CodingPlan 直接透传后端 `Percent` |
+| `periods[].percent` | Agent Plan 的 JSON 百分比是 `used/total*100`；Coding Plan 直接透传后端 `Percent` |
+| `has_developer_reward` | 仅火山 Agent Plan 个人版；`true` 为当前存在生效奖励（含仍有效的月度历史奖励），`false` 为当前无生效奖励，缺失表示未知 |
+| `periods[].base_quota` / `reward_quota` | 仅有效拆分时返回；单位 AFP，`total` 已等于两者之和，计算余量时不能再加奖励 |
 | `periods[].reset_at` | 下次刷新时间,**RFC3339 北京时间(UTC+08:00)**。service 内部仍把 AgentPlan 后端 ms / CodingPlan 后端秒统一成 epoch ms,输出层再格式化;周期内无数据的 sentinel 不输出该字段 |
 | `updated_at` | 仅 CodingPlan,后端 `UpdateTimestamp` 透传(epoch ms) |
 | `error` | 该桶失败原因(per-bucket error isolation,一桶失败不挡其它桶)。team product NotImpl 也走这个字段 |
+
+奖励态的 `--render` 用「已用 / 基础额度 + 奖励 AFP」展示；百分比按基础额度、进度条按含奖励的总额度，因此超过 100% 不等于总额度耗尽。例如 `used=110, total=125, base_quota=100, reward_quota=25`，卡片显示 110%，JSON `percent=88`，总余量是 15 AFP。奖励状态已知但某个周期缺拆分时，只展示该周期普通用量，不推算奖励。
 
 ## 错误处理
 

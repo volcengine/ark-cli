@@ -1,16 +1,16 @@
 ---
 name: arkcli-billing
-version: 1.1.3
-description: "查询火山引擎 ARK 拆分账单明细（结算金额、Token 用量计费），支持按账期月、月范围、Endpoint、API Key、产品编码等维度过滤。当用户问账单、花了多少钱、对账、账期、按 EP / API Key 拆账、按产品拆账、月度账单、出账明细时使用。注意 billing 跟 usage stats 不同：stats 出推理量（近实时），billing 出结算金额（T+1 出账，财务口径）。"
+version: 1.2.0
+description: "查询火山引擎 ARK 账单：billing summary 流式汇总完整应付总额（按账期/产品/币种，stdout 紧凑 JSON），billing list 查询拆分账单明细（结算金额、Token 用量计费），支持按账期月、月范围、Endpoint、API Key、产品编码等维度过滤。当用户问账单、总金额、月度费用、花了多少钱、按产品汇总、对账、账期、按 EP / API Key 拆账、月度账单、出账明细时使用。注意 billing 跟 usage stats 不同：stats 出推理量（近实时），billing 出结算金额（T+1 出账，财务口径）。"
 metadata:
   requires:
     bins: ["arkcli"]
-  cliHelp: "arkcli billing list --help"
+  cliHelp: "arkcli billing --help"
 ---
 
 # arkcli billing
 
-**执行前 MUST 读取** [`../arkcli-shared/SKILL.md`](../arkcli-shared/SKILL.md) (认证 / 全局规则) 和 [`references/arkcli-billing-list.md`](references/arkcli-billing-list.md) (参数详解)。
+**执行前 MUST 读取** [`../arkcli-shared/SKILL.md`](../arkcli-shared/SKILL.md) (认证 / 全局规则)；明细查询读 [`references/arkcli-billing-list.md`](references/arkcli-billing-list.md)，总金额/汇总查询读 [`references/arkcli-billing-summary.md`](references/arkcli-billing-summary.md)。
 
 ## 适用场景
 
@@ -58,15 +58,20 @@ metadata:
 
 | 用户问 | 命令 |
 |---|---|
-| 我的调用 / 用量这个月花了多少 | `arkcli billing list --start <YYYY-MM> --mine --mine-by=apikey`；按本人当前 Active Key 归属，并披露历史覆盖限制 |
-| 我部署的接入点这个月花了多少 | `arkcli billing list --start <YYYY-MM> --mine --mine-by=endpoint`；可能包含他人调用这些接入点的费用 |
-| 整个账号花了多少 / 公司账号 / 整体 (无主语自指) | `arkcli billing list --start 2026-05` (账号维度全量) |
-| 这个 EP 花了多少 | `arkcli billing list --start 2026-05 --endpoint ep-...` |
-| 这把 key 花了多少 | `arkcli billing list --start 2026-05 --apikey ark-...` |
-| 账号下每个 EP / key 各花了多少 | `--split-dim endpoint` 或 `--split-dim apikey` |
-| 按天 / 按每条结算明细 | `--interval day` 配 `--day YYYY-MM-DD`,或 `--interval detail` |
-| 过去 N 个月对账 | `--start ... --end ...` (闭区间, 最多 24 个月) |
-| 看 Agent Plan / Coding Plan 订阅类账单 | 显式 `--product ark_subscription` (默认查询不含) |
+| 总金额 / 月度费用 / 按产品汇总 | 确认账期与查询范围后直接 `arkcli billing summary --start <YYYY-MM>`；一次执行返回完整应付总额，不再选择分页或落盘 |
+| 我的调用 / 用量这个月花了多少（总额） | `arkcli billing summary --start <YYYY-MM> --mine --mine-by=apikey`；按本人当前 Active Key 归属，并披露历史覆盖限制 |
+| 我部署的接入点这个月花了多少（总额） | `arkcli billing summary --start <YYYY-MM> --mine --mine-by=endpoint`；可能包含他人调用这些接入点的费用 |
+| 整个账号花了多少 / 公司账号 / 整体 (无主语自指) | `arkcli billing summary --start 2026-05` (账号维度全量) |
+| 这个 EP 花了多少（总额） | `arkcli billing summary --start 2026-05 --endpoint ep-...` |
+| 这把 key 花了多少（总额） | `arkcli billing summary --start 2026-05 --apikey ark-...` |
+| 账号下每个 EP / key 各花了多少 | `billing list --start ... --split-dim endpoint\|apikey`（保留 SplitItemID 的逐行明细，客户端按资源汇总）；`billing summary` 只按账期×产品×币种输出总额，不拆分 per-EP / per-key |
+| 原始明细 / 逐行对账 / 导出 | 继续 `arkcli billing list`（保留 10 页 / 3,000 行保护与 `--output FILE`） |
+| 显式 `--limit/--offset` 或“只给样例” | 继续 `billing list` 采样；禁止把样本合计称为总额 |
+| 按天 / 按每条结算明细 | `billing list --interval day` 配 `--day YYYY-MM-DD`，或 `--interval detail` |
+| 过去 N 个月对账（总额） | `billing summary --start ... --end ...` (闭区间, 最多 24 个月) |
+| 看 Agent Plan / Coding Plan 订阅类账单 | 显式 `--product ark_subscription` (默认查询不含)，总额用 `billing summary` |
+| 显式 `--max-rows` 超预算 | 只确认是否扩大行数预算继续完整汇总（默认不设全局行预算，直接流式扫完），不再展示四个技术选项 |
+| summary 失败或不完整 | 报告失败范围与原因，不改账期、Project、身份或归属补数 |
 
 ### 按用户意图选择本人账单归属
 
@@ -81,9 +86,10 @@ metadata:
 ## Agent 关键纪律
 
 - **保留 stderr**：首次查询和用于得出结论的查询不得加 `2>/dev/null`。账号全量 scope 提示、软截断 WARN 与部分失败原因都可能只写 stderr；需要解析 JSON 时只接管 stdout，或优先使用 `--output FILE`。
-- **`is_truncated=true` 时停下问用户,不要自动决策** — 撞 cap (preflight 模式下 items 不返,只有 metadata + partial_failures + stderr 警告) 是规模信号不是错误。先把 `total_records` 和 `partial_failures[*].total` 报给用户,列出 4 条出路,**等用户明确选一个再继续**。选哪条要看用户当前任务意图(对账 / 排查 / 导出),agent 不要替用户拍。**永远不要 sum items 当总额**(items 可能为空或部分):
+- **总额意图直接走 `billing summary`**：用户确认账期和查询范围后一次执行即可获得完整应付总额；summary 的 stdout 不返回 `items`，stderr 只显示进度。必须检查 `complete=true` 才可报告总额；`complete=false` 的结构化错误不包含 `payable_amount`，不得用其他截断 `list` 的 items 补一个总额。多币种按 `totals` 分列，空账期显式 0 与查询失败分开；`stats.total_records="unknown"` 时不要当作业务数值。
+- **`billing list` 的 `is_truncated=true` 时停下问用户,不要自动决策** — 撞 cap (preflight 模式下 items 不返,只有 metadata + partial_failures + stderr 警告) 是规模信号不是错误。这条四选一规则仅适用于 `billing list` 的明细查询；总额/月度费用/按产品汇总意图不是明细查询，确认范围后直接走 `billing summary`。先把 `total_records` 和 `partial_failures[*].total` 报给用户,列出 4 条出路,**等用户明确选一个再继续**。选哪条要看用户当前任务意图(对账 / 排查 / 导出),agent 不要替用户拍。**永远不要 sum items 当总额**(items 可能为空或部分):
   - 想要全量明细 → `--output FILE` (落盘 stdout 不爆;自动放宽 cap 到 300k 行)
-  - 只要总金额 → `--split-dim apikey|endpoint` (服务端聚合到几十行)
+  - 想要完整总额 → `billing summary` (推荐；流式汇总，不返回原始明细)
   - 缩到一个资源 → `--endpoint <ep-...>` / `--apikey <ark-...>`
   - 强行流进 stdout → `--page-limit=N` (N 见 partial_failures.reason 建议;mind context size)
 - **`--limit/--offset` 在 fan-out 时是 per-fan-out 各 N 行** (`--end` 跨月或 `--mine` 多资源时), `partial_failures` 标 `reason="windowed sample"`, agent 据此知 returned ≤ limit × fanout_count
@@ -102,4 +108,5 @@ metadata:
 
 | 命令 | 说明 |
 |------|------|
+| [`billing summary`](references/arkcli-billing-summary.md) | 流式汇总完整应付总额（billing.summary.v1，stdout 不返回明细） |
 | [`billing list`](references/arkcli-billing-list.md) | 拆分账单明细查询(结算金额 × Token 用量) |

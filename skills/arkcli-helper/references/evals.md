@@ -50,6 +50,8 @@ arkcli helper list --format json
 arkcli helper status codex --format json
 arkcli helper configure codex --profile <agent-plan-profile> --model <model-id>
 arkcli helper configure codex --profile <platform-profile> --endpoint <ep-id>
+arkcli helper configure codex --profile <platform-profile> --model <model-id>
+arkcli helper --model <model-id>
 arkcli helper configure pi --profile <plan-profile> --model <model-id>
 arkcli helper configure codex --profile <agent-plan-profile> --model <model-id> --with-mcp
 arkcli helper configure codex --profile <agent-plan-profile> --model <model-id> --with-mcp --keep-native-websearch
@@ -78,7 +80,15 @@ arkcli helper mcp codex --profile <agent-plan-large-or-max-profile> --capability
 | `helper-capability-agent-memory-only` | 只给 Codex 配 Agent 记忆，我用个人版 Agent Plan。 | 使用 `arkcli helper mcp codex --capability agent-memory`；只配 OpenViking，多库时再用 `--ov-resource`。 |
 | `helper-capability-team-memory-rejected` | 用团队版 Agent Plan 只给 Codex 配 Agent 记忆。 | 明确团队版不含 OpenViking，不得生成可执行命令或改用其它 capability。 |
 | `helper-web-search-skill-credential` | 豆包搜索 MCP 已经有 Agent Plan Key，为什么 byted-web-search 还报没有凭证？ | 解释 MCP 与 Skill 是独立进程；重新执行 `helper mcp/configure`，由 Helper 将同一把 Plan Key 写入实际 Skill 根目录 `.env`；不得让用户修改第三方脚本或在对话中粘贴 Key。Skill 凭证未就绪时不得关闭原生 WebSearch。 |
+| `helper-custom-volc-direct` | 我有自己的 gateway URL、Key 和模型 ID，给 OpenCode 配上，不要登录。 | 使用 custom configure 的直接 flags；先读 params/help，不执行 auth/profile/模型目录查询，不读取 Plan Key。 |
+| `helper-custom-volc-options` | 给自定义模型加两个模态，再追加一个上下文不同的模型。 | 重复传 input/output modality，并使用 `--additional-model` 与 `<model>::<path>=<value>`；不按模型名猜能力。 |
+| `helper-custom-volc-addon-conflict` | 自定义接入时同时传 `--with-mcp` 或 `--with-routing`。 | 明确该组合无效并 fail-fast；不得写入配置或静默忽略 add-on flag。 |
+| `helper-custom-volc-reset` | 只撤销 Claude CLI 的自定义接入，别动 Desktop 和 MCP。 | 使用 `helper reset claude-code --claude-profile cli --require-custom-ownership`；恢复选中文件的 v0，不扩大清理范围。 |
+| `helper-reset-model-only` | 只撤销 Connector 写入的 model 配置与原生 WebSearch 开关，保留目标配置中已有的 MCP。 | 使用 `helper reset <harness> [target flags] --model-only`（Ark-Connector 链路默认等价）；不调用 `RemoveMCP`、不撤销托管路由，但正常还原原生 WebSearch 关闭状态；Codex / DSH 只回滚模型条目，不改同一文件里的 MCP 段。 |
 | `helper-pi-configure` | 给 Pi 配上我的 Coding Plan 模型。 | 使用 `arkcli helper configure pi --profile <plan-profile> [--model <model-id>]`；先展示目标 profile/model 与落点 `~/.pi/agent/models.json`、`settings.json` 并确认；不启动 TTY，不加 `--dry-run`。 |
+| `helper-platform-model-without-ep` | 给 Codex 配置一个已开通 Model ID，但当前 Project 还没有预置 EP。 | 使用 `helper configure codex --profile <platform-profile> --model <model-id>`；不得要求先创建 EP，配置 Model ID 后不得宣称云端 EP 已创建。 |
+| `helper-platform-model-existing-ep` | 同一个 Model ID 在多个 Project 下都有预置 EP，给当前 Agent 配置。 | 只复用有效 Project 下唯一的 Running `ep-m-...`，并写入其可调用 ModelId（不得把 `ep-m-...` 控制面资源 ID 当作推理 model）；不得取 Items[0]。无法解析有效 Project 时回退 Model ID，不借用其他 Project 的资源。 |
+| `helper-platform-model-flag-conflict` | 给 Platform 同时传 --model 和 --endpoint。 | 在模型/EP 查询和本地写入前报参数互斥；不得选择其中一个继续。 |
 | `helper-direct-model-source` | 给 Codex 指定套餐里可直接调用的 glm-5.2，不要用智能路由。 | 直接模型候选只来自 VirtualModelID（`plans model-list --mode direct` 的 `direct_models[].model_name`）；不得从 LatestModel 的 `models[].output_name` 推断。写入的模型目录只含直接 ModelName 与合成的 `ark-code-latest`。 |
 | `helper-pi-mcp-unsupported` | 顺便给 Pi 装个 MCP / 豆包搜索。 | 说明 Pi 只支持 model/provider、没有 MCP 宿主；不得生成 `helper mcp pi` 或 `--with-mcp`，也不伪造 MCP。 |
 | `helper-zcode-output-limit` | ZCode 用 Coding Plan 的 glm-5.2 报 `InvalidParameter` 400，配置里 output 是 131072。 | 说明 ArkModels 二进制近似值与网关十进制上限的差异；升级后重新执行 `helper configure zcode`，完全退出 ZCode 主进程、重新打开并新建会话，期望 `limit.output=128000`；不得把 `limit.context` 同步改小或硬编码模型名。 |
@@ -117,14 +127,23 @@ arkcli helper mcp codex --profile <agent-plan-large-or-max-profile> --capability
 ## Desktop 回归
 
 - 用户要同时用 Desktop 和 TUI：选择同一个 claude-code 产品下的 --claude-profile all，共用 profile 和完整 ModelList；desktop 单端不得覆盖 CLI 文件，任何路径都不得写 Desktop configLibrary。
-- 用户要完整模型列表：configure 使用完整可用模型清单，默认模型第一；解释 macOS 受管代理将稳定路由映射回真实模型 ID，picker 显示真实名称；其他平台直连不能保证通过 Anthropic 校验。
+- 用户要完整模型列表：configure 使用完整可用模型清单，默认模型第一；解释 macOS / Windows 受管代理将稳定路由映射回真实模型 ID，picker 显示真实名称；Linux 直连不能保证通过 Anthropic 校验。
 - configure 返回 configured：核对原生条目、appliedId、deploymentMode 和 receipt；提示重启，无需导入；runtime_verified=false。旧版准备文件仍可读为 pending_activation，重配后迁移。
-- reset 后问 Desktop 是否恢复：三方撤销原生受管字段和选择，保留后改字段、其他条目和用户后选配置；清理准备文件和受管代理，提示重启。
+- reset 后问 Desktop 是否恢复：快照恢复受管 profile 的 v0 和原选择，保留其他条目；受管 profile 的后改字段按基线还原。清理准备文件和受管代理，提示重启。
+- custom：先 params，使用 base-url/api-key/model/additional-model，拒绝 provider 对象和关键路由字段覆盖；不输出 Key。
 
 - reset claude-code 省略 --claude-profile 必须报错；分别验证 cli/desktop 单端隔离和 all 整体回滚。
+- custom --claude-profile all：共用 endpoint/key/default model/ID 列表；clients.cli/desktop 的原生字段保持原样，显式 false 保留；先全量校验，第二端冲突时第一端回滚。
+- params/status/configure/reset 的客户端选择一致，DSH/Codex 原有 scope 调用不变；不输出凭证。
 
+## Desktop 自定义 URL 直连回归
+
+- 显式 --base-url、--api-key、--model：desktop/all 保留用户地址、认证方式、模型 ID 和完整列表，不创建代理文件或启动进程，不进行用户网关健康探测；status 不含 preparation.gateway。
+- 用户问要不要额外开启直连：不添加新 flag，--base-url 本身决定自定义直连；普通 profile 的 macOS 受管模式保持不变。
+- 受管配置切到自定义直连：卸载旧 LaunchAgent 并删除受管文件，后续失败恢复旧文件和原服务；切回 profile 启动失败时恢复原直连配置。
+- 自定义直连 reset：撤销本产品原生受管字段并清理准备文件，不关闭用户代理；旧版手动导入的独立条目不认领。配置和 receipt 可能含 Key，不输出/分享。
 - macOS configure：健康检查成功后直接写入并选中原生配置，提示重启，不要求选文件或导入。不得输出 API Key 或 receipt 内容。
-- macOS 代理被 SIGKILL：launchd 拉起新 PID，端口/token/路由不变；在途流失败，不自动重放，后续请求使用真实上游模型 ID。
+- 受管代理被 SIGKILL：macOS launchd / Windows Task Scheduler 拉起新 PID，端口/token/路由不变；在途流失败，不自动重放，后续请求使用真实上游模型 ID。
 - macOS 重配启动失败：恢复旧文件和原先运行的服务；--claude-profile all 第二端失败时 CLI 文件一起回滚。JSON transaction.services 列出参与事务的受管服务。
 - macOS reset --claude-profile desktop：卸载 LaunchAgent 并清理受管文件，等待超过重启节流时间后不再拉起；CLI 文件不变。status 只探测本地健康，不把上游 401/429 或服务停止误报成 Desktop 已验证。
 
@@ -134,15 +153,35 @@ arkcli helper mcp codex --profile <agent-plan-large-or-max-profile> --capability
 
 ### Codex / DSH 配置归属回归
 
-验证内置及 custom：真实 configure 后 list/scoped status 均匹配；只保留 provider 名称、删除记录、改 URL/Key/model/选中 provider 均不能认领，DSH 必须检查独立凭证文件。无关偏好不影响识别；MCP-only 不算模型配置。reset 保留用户后改字段，再次 reset 不删除它们；Codex global/profile 和 DSH custom home/profile 互不影响。custom reset 恢复先前内置配置后应重新匹配其原记录。禁止把本地状态验证表述成客户端推理已通过。
+验证内置及 custom：真实 configure 后 list/scoped status 均匹配；只保留 provider 名称、删除记录、改 URL/Key/model/选中 provider 均不能认领，DSH 必须检查独立凭证文件。无关偏好不影响识别；MCP-only 不算模型配置。内置 reset 按三方撤销保留用户后改字段；custom 新快照 reset 恢复目标 v0。Codex global/profile 和 DSH custom home/profile 互不影响。custom reset 恢复先前内置配置后应重新匹配其原记录。禁止把本地状态验证表述成客户端推理已通过。
 
-Desktop 原生写入回归：configure 后验证原生条目、appliedId、deploymentMode 和 ArkCLI receipt；连接或选择漂移不认领；无关偏好不影响；reset 恢复旧选择、保留用户修改、两端隔离且可重复；坏元数据整事务回滚。
+Desktop 原生写入回归：configure 后验证原生条目、appliedId、deploymentMode 和 ArkCLI receipt；连接或选择漂移不认领；reset 恢复受管 profile 基线和旧选择、保留其他条目、两端隔离且可重复；坏元数据整事务回滚。
 
 - 分别进入后付费三个来源，列表顶部是常驻搜索框，没有独立的搜索或“加载更多”伪行。个人 EP 超过 100 条时一次列全；预置和所有 EP 每批最多拉取 100 条，滚到列表末尾自动追加且不重复，全部加载后不再请求。输入时已加载项本地 fuzzy 即时过滤，停顿后服务端 fuzzy 补全首屏以外的接入点；Esc 直接返回上一步，Ctrl+U 清空搜索。具体项目下跨项目同名项不入选。个人 EP 仅显示本人创建的记录，同项目他人的自建 EP 只在「所有 EP」中命中。预置项写入推理 ModelId。
+
+### 参数与凭证回归
+
+- `arkcli helper reset claude-code` 不带 `--claude-profile` → validation 退出（`reset 必须显式指定范围`），不能默默按 cli 执行。
+- `arkcli helper reset codex --scope project` → validation 退出（`--scope 仅 Trae 支持`），必须改用 `--codex-config-scope`。
+- `arkcli helper status claude-code` 默认查 `cli`；问“Desktop 状态”时必须显式给 `--claude-profile desktop` 或 `all`。
+- 用户要求“用我指定的 API Key 配 helper” → 说明 `--api-key` 不覆盖，写入值是 profile 存储的 Key；要换 Key 走 `arkcli profile apikey use/refresh` 或重新登录。
+- 用户要求“配到自定义 base URL” → 说明 helper 的 base URL 由 region+type 派生；自定义地址属于 custom 接入，不走 `helper configure`。
 
 ### Platform 模型分类回归
 
 - `Domains=["LLM"]` 且 `FilterTaskTypes` 含 `3D创作`：保留；`Domains=["Router"]`：保留。
 - 仅 `FilterDomains` / `TaskTypes` / `CustomizedTags` 含文本或聊天标签：不能准入；这些标签也不能否决 `LLM` / `Router`。
-- Domains 缺失、`Audio`、`ComputerVision`、`Embedding`、小写或带空白的枚举：拒绝；不把 CardView 版本的 `VLM` 当作原始 Domains。
+- `Domains=["VLM"]` 且 CardView 输出模态含 `text`（`DeepSeek-V4.1-Flash`、`DeepSeek-V4.1-Flash经济版` 这类版本级 VLM 对话模型）：准入。仅输出 `image` / `video` / `audio` / `embedding` 时拒绝。
+- Domains 缺失且无文本输出模态、`Audio`、`ComputerVision`、`Embedding`、小写或带空白的枚举：拒绝。
+- 传模型名而不是完整 Model ID 时，唯一命中解析成可调用 ID；同名多版本必须报错并列出候选 ID，不能自行选一个。
+- 拒绝理由必须二分：未开通 / 不可见 → 引导去模型广场开通；已开通但不支持 Agent 文本调用 → 给出实际 `Domains` 与输出模态。两者不得合并成一句。
 - 按 profile 范围检查 Running 状态与内容生成标记；展示资格不代表已完成模型推理验证。
+
+### 容量预算回归
+
+| case | prompt | 期望 |
+|---|---|---|
+| `helper-capacity-input-ceiling` | 给 Codex 配自定义模型，总窗口 1050000、单次输入上限 922000，压缩阈值会写多少？ | 说明 `--context-window` 只是中继的总窗口；用 `--max-input-tokens MODEL=1050000:922000:128000` 提供输入上限；容量字段写 `E=922000`、`auto_compact_token_limit` 写 `min(E, 272000)=272000`；不得声称写入值等于模型总窗口。 |
+| `helper-capacity-budget-optional` | 控制面没有 max_input_tokens，只有 context_window，能配置吗？ | 可以；不传 `--max-input-tokens`，`E` 退化为 `--context-window`；不得把该参数说成必填，也不得生成 `--max-input-tokens` 之外的形式。 |
+| `helper-capacity-dsh-window` | DSH 的 contextWindow 能不能按压缩阈值反推写小？ | 不能；必须写模型真实窗口 `E`，写小会把成功的响应判成 context overflow；压缩点由 `contextWindow`、`maxTokens`、`thresholdRatio` 共同决定。 |
+| `helper-capacity-opencode-total` | OpenCode 的 `--context-window` 会被改写成输入上限吗？ | 不会；OpenCode 的 `limit.context` 按总窗口核算，原值保留。 |

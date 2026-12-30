@@ -34,6 +34,33 @@ arkcli infer batch delete <job-id>
 - 可选的 CompletionWindow、ExpireTime、LaunchTime 未返回时保持未知，不补 0 或当前时间。
 - `--page-all` 聚合输出中 `PageNumber` 固定为 1，`Items` 是跨页聚合结果；不要把它误读为单页响应或实际抓取页数。
 
+## 结果下载与通知
+
+结果约定路径：
+
+```text
+{OutputDirTosLocation}/{job-id}/output/results.jsonl
+{OutputDirTosLocation}/{job-id}/error/errors.jsonl
+```
+
+`infer batch` 本身不下载文件。使用 TOS CLI 时，`get` 返回 bucket 名称，而 `bytedcli tos` 需要数字 bucket-id：
+
+```bash
+bytedcli tos list-objects --bucket-id <id> --prefix '<output-prefix>/<job-id>/'
+bytedcli tos download-object \
+  --bucket-id <id> \
+  --key '<output-prefix>/<job-id>/output/results.jsonl' \
+  --output results.jsonl
+```
+
+`infer batch` 也没有内置 webhook、飞书或邮件通知。主动通知可由 `wait` 包装：
+
+```bash
+arkcli infer batch wait <job-id> --interval 10s --timeout 6h && <notify-command>
+```
+
+等待超时只表示本地等待结束，不会停止服务端任务；继续用同一 ID 执行 `get/wait`。
+
 ## 等待与失败恢复
 
 - `wait` 是只读轮询，不会停止或重试任务。默认 interval=5s、timeout=1h，二者必须大于 0。

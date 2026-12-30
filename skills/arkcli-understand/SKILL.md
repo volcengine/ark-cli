@@ -13,6 +13,8 @@ metadata:
 **CRITICAL — 开始前 MUST 先用 Read 工具读取 [`../arkcli-shared/SKILL.md`](../arkcli-shared/SKILL.md)，其中包含认证闸门、API Key 错误恢复、配置排查与命令选择顺序。**
 **CRITICAL — 执行 `+understand` 之前，MUST 先用 Read 工具读取 [`references/arkcli-understand.md`](references/arkcli-understand.md)（命令/flag/返回值/错误）与 [`references/sub-skills.md`](references/sub-skills.md)（12 个 sub-skill 的用途与期望输出形态）。禁止凭印象拼命令。**
 
+失败恢复：读取 CLI 的 `error.recovery`，这不是重试授权。先报告原始失败及已确认的定向核验；优先推荐当前 Profile 同模态候选，再考虑同身份其他 Profile。候选是上次同步的记录，必须核对用户硬性规格。更换模型、EP、Key 或 Profile 前，说明原目标、备选、计费变化并询问用户；即使只有一个候选也不静默切换。只授权本次则不改默认。超时或受理状态不明先查原任务，禁止重复提交；无可用候选才提供重新登录核实的选项。
+
 ## 原生语音识别分支
 
 Agent Plan 个人版/企业版的 Seed ASR 2.0 使用 `+understand asr` 或 `asr-align`，
@@ -35,6 +37,8 @@ Endpoint 或临时 Key/Base URL。仅本地 preview 时直接 `--dry-run`，不�
 `+understand` 的默认配方实现走 Responses API，只能说明这个 CLI 命令的行为，不能说明用户原来的音频 SDK、Chat 请求或网关也走 Responses。单凭 `unknown field` 不能判定实际接口；原 URL、模型版本或请求体缺失时保留未知，按 Chat Skill 给出条件分支。仅有“音频理解”“转写参数”等字样不会启动配方执行。
 
 参数诊断无需先准备认证、解析默认资源或选择下表的 fallback 模型。用户未提供原模型时，不自行选另一个模型查询上限并据此解释原请求；已知模型的只读能力查询也须在本次允许的工具范围内。只有本轮确实要求实际处理素材或授权复现，才进入后文执行顺序。
+
+对已提供素材、明确配方、已知 Platform Responses EP 及有效调用上下文，直接执行 `+understand`。不因没有控制面身份先跑资源发现或 SSO；这不改变原生语音协议门禁。
 
 ## 核心概念
 

@@ -1,7 +1,7 @@
 ---
 name: arkcli-resources
 version: 1.2.2
-description: "arkcli resources 实时控制面查询：列出当前/指定 profile 可见资源及其调用兼容性；把 Endpoint 解析为权威模型、模态与候选工作流。read-only，不写 profile.yaml。用户临时给出 ep-... 但未说明该走 Chat、Understand 还是 Gen 时优先使用。反触发：用户已观察到 Endpoint NotFound，并要判断 ID 是否不完整或仅存在于历史用量时，owning skill 必须是 arkcli-infer-endpoint。"
+description: "arkcli resources 本机已保存资源与云端实时发现：查询后付费 EP、套餐模型、模态默认和上次同步时间；列出当前/指定 profile 可见资源及其调用兼容性；把 Endpoint 解析为权威模型、模态与候选工作流。list/resolve 只读；sync 刷新本地目录。用户临时给出 ep-... 但未说明该走 Chat、Understand 还是 Gen 时优先使用。反触发：用户已观察到 Endpoint NotFound，并要判断 ID 是否不完整或仅存在于历史用量时，owning skill 必须是 arkcli-infer-endpoint。"
 metadata:
   requires:
     bins: ["arkcli"]
@@ -13,13 +13,29 @@ metadata:
 **CRITICAL — 开始前 MUST 先用 Read 工具读取 [`../arkcli-shared/SKILL.md`](../arkcli-shared/SKILL.md)，其中包含认证闸门、配置排查与命令选择顺序**
 **CRITICAL — 用户已经看到 Endpoint NotFound，又要核对当前完整 ID / 历史用量时，必须先转读 [`../arkcli-infer-endpoint/SKILL.md`](../arkcli-infer-endpoint/SKILL.md)，由其按 `infer endpoint list → usage stats --endpoint` 证据链主导。不得只跑 `resources resolve/list` 就猜测 ID 后缀或宣称已删除。**
 
+失败恢复：读取 CLI 的 `error.recovery`，这不是重试授权。先报告原始失败及已确认的定向核验；优先推荐当前 Profile 同模态候选，再考虑同身份其他 Profile。候选是上次同步的记录，必须核对用户硬性规格。更换模型、EP、Key 或 Profile 前，说明原目标、备选、计费变化并询问用户；即使只有一个候选也不静默切换。只授权本次则不改默认。超时或受理状态不明先查原任务，禁止重复提交；无可用候选才提供重新登录核实的选项。
+
+资源默认按 Profile 和输出模态分别保存：有已有默认就保留；此前未设且有候选，则按同步列表原顺序取第一个，无需为普通默认用法重新询问。用户指定的资源或模型约束优先，不把默认等同于实时可用或授权。
+
+每次用户显式 SSO 成功（首登或重登）都刷新完整库存，而非只补缺失文件；后台静默续期不触发。人工终端超过 3 秒显示 ASCII 总进度，Enter 可转入后台。有效期以服务端为准，不写死 14 天。也支持 `arkcli resources sync`。`resources list --saved` 返回该模态的全部已同步候选、绑定和独立的 current_default；`--modality all` 可看全量，unknown 查看未识别项。synced_at 表示上次同步时间，source=saved_defaults 是未同步的默认值回退。
+
+Volc 的实时资源列表和本地库存均不提供 `supported_params`。`+chat`、`+gen`、`+understand` 只用库存选择资源并确认上次记录的绑定；核对参数时查对应模型版本和任务的文档或独立模型契约。文档缺字段时不从旧库存补值。
+
+`arkcli resources list --modality 3d` 与 text、image、video、audio 一样按输出模态实时筛选；查上次同步的 3D 资源则加 `--saved`。图生 3D 的输入是图片，不因此进入 image 列表。
+
+实时与 saved 的资源行均只列绑定、状态和输出分类 `modalities`；输入图片不是输出图片的证据，实时查询失败不返回旧库存。saved 的 `synced_at` 不是实时状态。
+
+查模型能力时运行 `arkcli resources list --saved --modality all --include-models`。按 ID 匹配资源行，再以 `model_id` **及** `model_version` 查顶层 `model_versions[]`；Custom Model 只能以 `base_model_id` 和 `base_model_version` 查基座能力，不能替换调用目标。精确版本在当前 Profile 的库存内只存一份，缺字段表示未知。无已解析版本的 Plan 别名和 `latest-version` 不产生固定版本记录。
+
+用户问已保存的默认目标时，先核对 help 后使用 `arkcli resources list --saved --modality text|image|video`，只读本机该 Profile 已保存的模态候选与默认值，不联网；空不代表云上无资源。未带 --saved 的 list/resolve 仍是实时控制面查询。
+
 ## 使用原则
 
-- `arkcli resources` 域始终只读。即使用户在资源列表语境中提出创建意图，也必须先转读 [`../arkcli-deploy/SKILL.md`](../arkcli-deploy/SKILL.md)，不能由本 Skill 创建、修改或删除资源
-- 普通“部署模型并获得 Endpoint”的产品意图继续走 `arkcli +deploy`。该在线工作流不支持 Client Preview，**不得执行 `arkcli +deploy --dry-run`**，也不得为了获得 Preview 而静默降级成底层 CRUD
+- `resources list` 与 `resources resolve` 始终只读；`arkcli resources` 不修改云资源；sync 可以更新本地库存及空缺的模态默认。即使用户在资源列表语境中提出创建意图，也必须先转读 [`../arkcli-deploy/SKILL.md`](../arkcli-deploy/SKILL.md)，不能由本 Skill 创建、修改或删除资源
+- 普通“部署模型并获得 Endpoint”的产品意图继续走 `arkcli +deploy`。`arkcli +deploy ... --dry-run` 提供离线条件分支计划（不联网、不写入，计划里 `unresolved` 的事项要联网才能确定，预演不代替确认）；该命令由 arkcli-deploy 执行，本 Skill **不自行执行 `arkcli +deploy --dry-run`**，也不得为了获得 Preview 而静默降级成底层 CRUD
 - 转入 Deploy Skill 后，先只读核对模型、名称、Region、配置与计费影响并复述给用户；在收到本轮新的明确确认前，**不得在同一轮执行真实** `arkcli +deploy`。严禁 Agent 自行添加 `--yes`、`echo Y` 或设置 `ARKCLI_ALLOW_HEADLESS_ACTIVATION`
 - 只有用户明确要求 raw CRUD、精确 CreateEndpoint 请求或 CI/脚本预览时，才转 [`../arkcli-infer-endpoint/SKILL.md`](../arkcli-infer-endpoint/SKILL.md)，使用叶子命令 `arkcli infer endpoint create ... --dry-run`；Preview 完成后仍需新的确认才能真实执行
-- `arkcli resources list` 是 read-only 实时控制面查询，**每次都打上游**，没有本地缓存
+- 未带 `--saved` 的 `arkcli resources list` 是 read-only 实时控制面查询，**每次都打上游**，没有本地缓存
 - 列表是资源发现结果，可能受 project、创建者和模态过滤；列表为空或当前 default 未出现在 items 中，不等于指定 Endpoint 不存在或不可调用。
 - 只读核对身份或默认资源、没有指定精确资源 ID 且列表为空时，报告已确认事实和信息缺口，结束核对；不要为补齐字段转到 `profile show/list/keys list`。空列表不是配置修复或 Key 同步的授权。
 - `arkcli resources resolve <ep-id>` 先按 `endpoint_model_type` 判定真实绑定。Custom Model Endpoint 的 `model_id` / `custom_model_id` 必须保持 `cm-...` 身份，基础模型只通过 `base_model_*` 表达 lineage 与能力来源；不按 ID/模型名子串猜用途
@@ -27,7 +43,7 @@ metadata:
 - `agent-plan-team` 三模态使用团队席位 Key + 套餐模型；`coding-plan-team` 只有 text 使用团队席位 Key，image/video 虽可看到 platform Endpoint，但调用还需要后付费 API Key
 - `resources list` 区分“账号可见”与“当前 profile 可调用”：读取 `invocable` 与 `required_overrides`，不要看到 ID 就断言当前凭证可用
 - `invocable=true` 只说明 Profile/资源类型兼容，不证明 API Key 未失效、具有权限或额度。凭证归属与数据面真实调用结果要分开核验，元数据不能代替请求成功。
-- 这个 skill 不负责改 default —— 用户要换 default 走 [`../arkcli-profile/SKILL.md`](../arkcli-profile/SKILL.md) 的 `profile set-default`
+- sync 只填补缺失默认，不覆盖已有选择； 用户要换 default 走 [`../arkcli-profile/SKILL.md`](../arkcli-profile/SKILL.md) 的 `profile set-default`
 - `--profile X` 真切身份（P0-A 修正）：用 X 的 token / UserID 打控制面，不是 active=A 的身份打完再展示成 B 的资源
 
 ## 适用场景

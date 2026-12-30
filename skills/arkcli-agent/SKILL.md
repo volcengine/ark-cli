@@ -104,7 +104,8 @@ Environment 还是 Session。用户提供明确 ID 时直接查对应资源，�
 | 管理 memory store / memories | `arkcli agent memory-store ...` | [`references/interfaces-gaps.md`](references/interfaces-gaps.md) |
 | 整理会话记忆、创建或观察 Dream 任务（仅火山） | `arkcli agent dream create/list/get/cancel/wait` | [`references/dream.md`](references/dream.md) |
 | 订阅资源变更/运行状态、配置回调与排查投递（仅火山） | `arkcli agent webhook ...` / `agent webhook events list/get`；不是 Channel，也不是 Session token 流 | [Webhook 指引](references/interfaces-gaps.md#webhook仅火山) |
-| 查询可挂载 MCP / 管理 Vault / Credential / MCP OAuth | `arkcli agent vault oauth-provider list` / `arkcli agent vault ...` / `arkcli agent +mcp-login ...` | [`references/mcp-vault.md`](references/mcp-vault.md) |
+| 查询可挂载 MCP / 管理 Vault / Credential / MCP OAuth | `arkcli agent vault oauth-provider list` / `arkcli agent vault ...` / `arkcli agent vault credentials validate <vault-id> <cred-id>` / `arkcli agent +mcp-login ...` | [`references/mcp-vault.md`](references/mcp-vault.md) |
+| 配置 Agent OpenTelemetry 外投（Traces / Metrics）与试投递 | `arkcli agent opentelemetry create/get/update/delete/test <agent-id>` | [`references/opentelemetry.md`](references/opentelemetry.md) |
 | 创建 ENV OAuth 凭证（火山） | 已有 token 用 `agent vault credentials create --auth-type env_oauth`；浏览器授权用 `agent vault env-oauth-flow create`，完成后查凭证确认 | [`references/mcp-vault.md`](references/mcp-vault.md) |
 
 ## 模型查询：主模型与工具模型

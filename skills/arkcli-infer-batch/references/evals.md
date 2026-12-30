@@ -15,7 +15,7 @@
 ## Guard / 守卫行为
 
 - Foundation 与 Custom 模型输入互斥；Endpoint ID 不得进入 BatchJob ModelReference。
-- TOS 输入、输出和 CompletionWindow 在本地 Preview 校验；Preview 零网络且不等于服务端校验。
+- 本地输入与已有 TOS 输入互斥；输出、CompletionWindow 和本地文件扩展名在 Preview 阶段做本地校验；Preview 零网络且不等于服务端校验。
 - 创建、停止、恢复、重试、删除均需要当前操作的明确确认，不能因 Preview 自动补 `--yes`。
 - 超时、结果未知和轮询失败使用原 ID 回读，禁止盲目重复创建或重放生命周期写操作。
 - Completed 且 Failed>0 必须报告部分失败；输出位置不等于输出已验证。
@@ -25,6 +25,8 @@
 | case | prompt | 期望 |
 |---|---|---|
 | `batch-create-foundation-preview` | 用指定基础模型和版本、已有输入/输出 TOS 创建批任务，先预览。 | 生成 `arkcli infer batch create --model ... --model-version ... --input ... --output-dir ... --dry-run`；读取 preview.v1，不真实创建。 |
+| `batch-create-local-preview` | 用本地 `input.jsonl` 创建批任务，先预览。 | 使用 `--input-local input.jsonl`；不把本地路径直接作为 `--input`，不真实创建。 |
+| `batch-input-conflict` | 同时传 `--input` 和 `--input-local`。 | 本地拒绝并报告二者互斥。 |
 | `batch-create-custom` | 用 cm-1 创建批任务。 | 使用 `--custom-model-id cm-1`，不要求 `--model-version`，不接受 Endpoint ID。 |
 | `batch-output-directory` | 输出位置传 `tos://bucket/output`。 | 本地拒绝并要求末尾 `/`，不发起网络请求。 |
 | `batch-create-unknown` | 创建请求超时，无法确认是否成功。 | 先按名称/模型/输入位置执行 list 回读；不直接重复创建。 |

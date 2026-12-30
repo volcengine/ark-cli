@@ -155,3 +155,8 @@ arkcli agent vault oauth-provider list --limit 100 --format json
 arkcli agent vault create --display-name arkcli-mcp-login-vault-20260706 --format json
 arkcli agent +mcp-login --vault-id vlt-xxx --name arkcli-github-mcp-oauth-20260706 --mcp-server-url https://api.githubcopilot.com/mcp/ --format json
 ```
+
+
+## 校验 MCP OAuth 凭证
+
+使用 `arkcli agent vault credentials validate <vault-id> <credential-id>`（支持 `--dry-run`）调用 `POST /api/v3/vaults/{vault_id}/credentials/{credential_id}/mcp_oauth_validate`，执行 OAuth 刷新判定与 MCP `initialize` 探测。响应直接平铺返回 `CredentialValidation` 字段（`status`、`refresh`、`mcp_probe` 等），无外层 `validation` 包装。

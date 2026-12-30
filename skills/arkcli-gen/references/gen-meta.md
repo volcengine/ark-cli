@@ -161,9 +161,12 @@ done
 
 ```bash
 arkcli gen gallery list
+arkcli gen gallery list --project-gallery
 arkcli gen gallery clean --older-than 168h --yes
 arkcli gen gallery clean --all --yes
 ```
+
+找回旧版写入项目 gallery 的产物时，从原来执行生成命令的工作目录运行 `arkcli gen gallery list --project-gallery`。该入口只读，从 `files[].path` 获取已有文件路径；不会移动或删除文件。
 
 | flag | 说明 |
 |---|---|

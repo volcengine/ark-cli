@@ -14,6 +14,8 @@ metadata:
 
 ## 它解决什么
 
+用户明确要求上报 Seedance、Seed3D、SeedAudio、Seed 大语言模型或 Seedream 反馈时，见[各模型的命令参数与示例](references/scope-report.md#各模型的命令参数与示例)。要查已上报的处理状态或结论，直接使用同环境的 `arkcli doctor report query`，不要重新上报。下文 `report_suggestion` 路径针对 Seedance 视频诊断。
+
 `arkcli doctor` 是 Ark CLI 唯一的对外诊断收口。所有诊断与修复建议都从 `arkcli doctor [<scope>] [<id>]` 出，诊断命令默认只读；修复动作按命令输出的建议和对应 reference 执行。Agent 拿到用户的报错 / 资源 ID / 含糊问题后，先用本 skill 决定走哪条路径，再 delegate 到对应 scope reference 或错误码 reference。
 
 > 边界：**安装、版本、登录、profile、AK/SK 认证**类问题归 [`arkcli-shared`](../arkcli-shared/SKILL.md) / [`arkcli-auth`](../arkcli-auth/SKILL.md)；这里只覆盖 `arkcli doctor` 命令家族（业务侧诊断）。
@@ -30,7 +32,7 @@ metadata:
 | **infer-endpoint**    | `arkcli doctor infer-endpoint <id>` | [`references/scope-infer-endpoint.md`](references/scope-infer-endpoint.md)                     | 单接入点状态 / 用量 / 错误率 / 配额压力                                  |
 | **model**             | `arkcli doctor model <name>`        | [`references/scope-model.md`](references/scope-model.md)                                       | 跨接入点的模型整体诊断（用量 / 配额 / top endpoint / 模态自适应指标）     |
 | **metrics**           | `arkcli doctor metrics <id>`        | [`references/scope-metrics.md`](references/scope-metrics.md)                                   | 36 条具名 PromQL 查询（指标值直出，不打健康判定，给 LLM/SRE 拿数）        |
-| **report**            | `arkcli doctor report`              | [`references/scope-report.md`](references/scope-report.md)                                     | seedance 2.x 效果问题上报（badcase → 方舟排障平台）                       |
+| **report**            | `arkcli doctor report` / `arkcli doctor report query` | [`references/scope-report.md`](references/scope-report.md) | 提交模型效果反馈、查询处理结果 |
 | **verify-origin**     | `arkcli doctor +verify-origin ...`  | [`references/verify-origin.md`](references/verify-origin.md)                                   | 对 1-20 个图片/视频 URL 创建来源特征验证任务并轮询官方结果                |
 | **environment**       | `arkcli doctor env`                 | [`# 环境与路由诊断`](#环境与路由诊断)                                                          | 最终 Env / Region / Site / BaseURL / OpenTOP service / lane / PPE 诊断   |
 

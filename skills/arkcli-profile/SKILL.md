@@ -21,6 +21,8 @@ metadata:
 - 用户明确要管理 Profile、准备运行 `show/list/keys list` 时，先在**调用工具之前的用户可见文本**中说明两项具体影响：尝试在线同步远端 API Key；可能回写本地 Key 库存或默认 Key。例如：“该管理查询会尝试在线同步 API Key，可能回写本地 Key 库存或默认 Key。”
 - “我会先解释”只是计划，不是披露；工具描述、内部思考和执行后的最终答复也不能替代这条前置说明。执行后不得把这些管理查询称为“纯只读”或据此保证“本地 Key 未变化”。
 
+只有 Key、已知官方 Platform Base URL 与 EP：新安装可在 TTY 运行 `arkcli` → 使用已有 API Key，或 `arkcli profile create --key-only`。只保存连接，不调用模型、不打开 SSO；不要索取明文 Key。非交互参数见 help；不支持该 flag 的旧版本可用临时 Key/Base URL 直接调用。不要用此入口建 Plan 或绕过席位检查。
+
 ## 使用原则
 
 - profile 是 0.1.16 引入的 **统一身份切面**，把 `(type × region × project × owner_trn × api_keys)` 五个属性绑成一组

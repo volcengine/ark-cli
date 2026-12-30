@@ -253,7 +253,7 @@ arkcli +gen --model ep-... --api-key '<temporary-key>' "一只柴犬奔跑"
 ```
 
 - `output_url` / `output_urls`：TOS 预签名 URL，**24 小时后失效**，不要长期引用
-- `local_path` / `local_paths`：由 `--save-to` 触发自动下载后落盘的本地绝对路径；是**持久产物**，优先用它而不是 URL。关闭自动下载（`--save-to=""`）时这两个字段不存在
+- `local_path` / `local_paths`：下载成功后返回的本地绝对路径；默认下载到 `.`（当前目录），也可用 `--save-to <dir>` 指定目录。优先使用本地路径而不是 URL。`--save-to=""` 时不下载，也不返回本地路径字段
 - `task_id`：视频任务才有。**视频默认异步**——提交即返回此 id + `status: queued`；用 `arkcli gen get <task_id>`（或 `arkcli api arkruntime.get_content_generation_task --params '{"id":"<task_id>"}'`）轮询到 `succeeded` 再取 `output_url`。要同步阻塞用 `+gen --wait`
 
 **`--format json`**：输出结构化结果；下载成功时包含 `local_path` / `local_paths`。

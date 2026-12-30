@@ -207,9 +207,11 @@ arkcli agent file download <实际归档的file-id> --output ./workspace-export.
 
 ## 示例
 
+> `file upload --purpose user_data` 受 Files API MIME 类型限制（如 PDF、PNG/JPEG 等，不含 `text/csv`）；`session resources add --path` 默认也走 `user_data`，挂载 CSV 等任意工作区文件请显式传 `--purpose agent`。
+
 ```bash
-arkcli agent file upload --path ./sales.csv --purpose user_data --wait-active --format json
-arkcli agent session resources add sess-xxx --path ./sales.csv --mount-path sales.csv --format json
+arkcli agent file upload --path ./report.pdf --purpose user_data --wait-active --format json
+arkcli agent session resources add sess-xxx --path ./sales.csv --purpose agent --mount-path sales.csv --format json
 ```
 ## 工具版本
 
@@ -311,3 +313,10 @@ arkcli agent session plan exit <session-id>
 `goal wait` 通过分页轮询事件跨 Turn 等待，按持久化时间重叠读取并去重，网络断开后保留游标与配对状态。不会因 idle 结束；complete/paused/blocked/预算限制或显式清除可结束等待。超时不暂停服务端目标，输出 `wait_status=timeout`；历史分页不完整则报错，不声称完成。
 
 `plan get` 分别显示 mode、proposed_plan、checklist 及其证据；未知模式保持 unknown，不因读到清单就判定已确认。确认要求准确的最新方案事件 ID（Codex 为 proposed_plan 消息，DSH 为 plan-review 提问），后端仍会校验并发更新与过期方案。DSH `requires_action` 下可合法确认，不统一拒绝。`plan exit` 不带 objective 只切模式，带 objective 才开始实施；Fork 不继承 Goal/Plan 运行模式。
+
+
+## Environment 出网黑名单、SandboxInstance 运行时与 TurnObservation
+
+- **Environment 出网策略**：`agent env create/update` 支持 `--networking-type limited|unrestricted`、`--allowed-host` 与 `--denied-host`（`DeniedHosts` / `denied_hosts`）。`--denied-host` 仅允许用于 `unrestricted` 模式，`--allowed-host` 仅允许用于 `limited` 模式；`update` 会在合并现有 Environment Config 后再次校验互斥关系，切换模式时须显式清空原冲突列表。
+- **SandboxInstance 创建扩展**：`agent sandbox-instance create` 支持 `--runtime loop|codex|dsh` 与 `--expiration-policy pause|delete`；火山构建另支持 `--template-id` 与 `--template-version`（与 `--environment-id` 互斥）。
+- **Session 逻辑轮观测**：`agent session get <session-id> --include-turn-observation` 按需返回可降级的 `TurnObservation` 快照（`Status` 可为 `complete` / `not_found` / `unavailable`，`OpenTurns` 未知为 `null`，确认空闲为 `[]`）。

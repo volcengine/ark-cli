@@ -28,7 +28,7 @@ description: 编排 ARK 可观测任务：多 Endpoint 放量观察、发布前�
 ## 执行顺序与守卫
 
 1. 确定 profile、明确的 Endpoint 集合、时间范围和用户判据。用户指定 EP 时直接使用。用户说“全项目”时，先读 `../arkcli-infer-endpoint/SKILL.md`，用控制面清单解析本 profile 可见的所有分页，再把明确 ID 传给采集；不要用共享 VMP workspace 代替项目范围。保存清单和解析时间。单批最多 50 个 EP，多批必须共享同一 start/end。
-2. 需要核对身份范围时按 shared 分别执行 `arkcli auth status` / `arkcli auth whoami`，直接检查原始结果，保存脱敏后的产品、region、project 信息；字段不足时标明范围尚未核实。`profile show` 可能同步 Key 并回写配置，不能当作普通只读身份检查。查询只读解析已绑定的 workspace。未登录或凭证过期时转到 `../arkcli-auth/SKILL.md`，缺绑定或权限时按实际错误给出下一步；创建/绑定是另一个有副作用的操作，不假称“采集已完成”。
+2. 需要核对身份范围时按 shared 分别执行 `arkcli auth status` / `arkcli auth whoami`，直接检查原始结果，保存脱敏后的产品、region、project 信息；字段不足时标明范围尚未核实。`profile show`可能同步 Key 并回写配置，不能当作普通只读身份检查。查询只读解析已绑定的 workspace。未登录或凭证过期时转到 `../arkcli-auth/SKILL.md`，缺绑定或权限时按实际错误给出下一步；创建/绑定是另一个有副作用的操作，不假称“采集已完成”。
 3. 选择固定时间或相对 window。历史分析和前后比较优先 start/end；固定时间需 RFC3339 整秒。`window` 是查询跨度，`step` 是取点间隔，`range` 是每点统计回看窗口，三者独立。十四天写 `336h`，不是 `14d`。用 [采集契约](references/collect.md)。
 4. 将 JSON/JSONL 保存到本次任务目录，连同用户目标、资源清单、执行命令和结论报告。基础层负责所有统计、分片、去重和单位换算；不要临时写鉴权、PromQL 拼接或粗化峰值的脚本。
 5. 检查 collection.status、每个结果的 status/coverage 和 queries。`available` 只表示请求网格上的有限采样齐全；它不证明源数据完整，也不表示健康。`partial`/`no_data`/`failed` 都不能填零。真实 RPM=0 只说明采样点观察到零流量；没有错误率/时延时不能据此宣称服务通过验证。

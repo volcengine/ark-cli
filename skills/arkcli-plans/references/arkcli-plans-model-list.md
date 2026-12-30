@@ -65,6 +65,8 @@ Agent Plan Team 共享包使用 `--plan agent-plan-team --type agent-plan-team-s
       "max_input_tokens": 229376,
       "max_completion_tokens": 65536,
       "input_modalities": ["text", "image", "video"],
+      "supported_reasoning_levels": ["low", "medium", "high"],
+      "default_reasoning_level": "medium",
       "load": {"status": 1, "level": 2, "score": 0.46, "coverage": 0.92, "updated_at": 1789999999},
       "selected": true
     },
@@ -81,6 +83,8 @@ Agent Plan Team 共享包使用 `--plan agent-plan-team --type agent-plan-team-s
       "max_input_tokens": 229376,
       "max_completion_tokens": 65536,
       "input_modalities": ["text", "image", "video"],
+      "supported_reasoning_levels": ["low", "high", "max", "none"],
+      "default_reasoning_level": "max",
       "load": {"status": 1, "level": 1}
     }
   ]
@@ -104,6 +108,8 @@ Agent Plan Team 共享包使用 `--plan agent-plan-team --type agent-plan-team-s
 | `*.max_input_tokens` | 最大输入 token 长度；接口未提供时省略 |
 | `*.max_completion_tokens` | 最大输出 token 长度；接口未提供时省略 |
 | `*.input_modalities` | 支持的输入模态，例如 `text` / `image` / `video`；只有 `text` 时表示纯文本输入 |
+| `*.supported_reasoning_levels` | 该模型原生支持的思考档位，保序透传 `ModelCapability.Effort.SupportedLevels`；缺失或空数组表示服务端未发布策略，不能按模型名猜 |
+| `*.default_reasoning_level` | 该模型的原生默认思考档位，透传 `ModelCapability.Effort.DefaultLevel`；缺失时不能自行补默认值 |
 | `*.load` | 服务端负载快照；仅 `status=1` 且 `level=1/2/3` 分别表示低/中/高负载，其余状态不能解释为当前可用负载 |
 
 ## 注意事项
@@ -116,6 +122,7 @@ Agent Plan Team 共享包使用 `--plan agent-plan-team --type agent-plan-team-s
 - 共享包：从 `BizInfo=shared` 的影子席位读取当前路由目标；无影子席位权限时不阻塞只读模型清单
 - 不要把路由候选与直接 ModelName 混用：切换 `ark-code-latest` 只看 `models[]`；直接配置/调用只看 `direct_models[].model_name`。
 - 模型规格直接来自套餐模型接口的 `ModelCapability`；缺失字段会省略，不能按模型名猜测或用其它目录数据覆盖
+- `supported_reasoning_levels` / `default_reasoning_level` 同时适用于路由候选 `models[]` 和直接模型 `direct_models[]`；客户端生成档位下拉时只能使用本模型返回的集合，默认项只能使用服务端默认值
 - 数据是订阅期内允许调用的模型，不等同于全局可调用模型；试用模型用 [`../arkcli-models/`](../../arkcli-models/SKILL.md)
 
 ## 参考

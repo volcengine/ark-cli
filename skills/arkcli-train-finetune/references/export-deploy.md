@@ -24,7 +24,7 @@
 | `arkcli models custommodel available-quantizations <cm-id>` | 查是否能创建新可部署版本 | 量化前必查 |
 | `arkcli models custommodel quantize <cm-id>` | 创建量化新版本 | `--quantization`，异步返回新 `cm-*` |
 | `arkcli infer endpoint capability get --custom-model-id <cm-id>` | 查实际部署能力 | 部署前查询 |
-| `arkcli +deploy` | 创建或复用 Endpoint | 不支持 `--dry-run`；复述最终参数并确认后执行 |
+| `arkcli +deploy` | 创建或复用 Endpoint | 可用 `--dry-run` 离线预演（不代替确认）；复述最终参数并确认后执行 |
 
 ## A. 从 MCJ 选择最佳 Step
 

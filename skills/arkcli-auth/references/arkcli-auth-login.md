@@ -76,6 +76,7 @@ arkcli auth login --no-browser [--code X]
 - 真人 TTY 下，普通池为空会询问是否创建一把全资源 Key；Project 使用当前具体值，账号全部资源/空值回退 `default`，名称与控制台一致为 `api-key-YYYYMMDDHHmmss`。确认后只写一次，再最多读 3 次状态；拒绝或非 TTY 时不创建。
 - Agent Plan 个人版若专属记录存在但状态非 Active（如 `Restricted`），TTY 会说明旧 Key 将立即失效并询问是否轮转。确认后只轮转一次，再最多读 3 次状态；第一轮 Active 即结束。无专属记录、仍有 Active 记录但明文不可读、拒绝或非 TTY 时不轮转。
 - 如果所选 profile 的 API Key 获取报错（例如 Agent Plan 轮转后检查 3 次仍为 `Restricted`），TTY 不再让该局部故障回滚整个 SSO：已选 region/project 保持不变，失败类型从本轮候选中移除，然后重新展示消费场景选择。失败类型不会在后续 backfill 中再次调用 fetcher；用户改选 Coding Plan/platform 时各自仍使用自己的 Key 池，不发生跨池降级。
+- `arkcli auth login --method ark-connector`（ark-connector-tob 无人值守登录）首登/换账号时，若建出了 Agent Plan 个人版（`agent-plan`）profile，落盘前会把它重排为 default（一次写对，team/platform 仍保留为备选）；不做 Key 可用性校验，专属 Key 的获取/轮转由 configure 阶段的恢复链负责。同账号重登（PathSame）不动 default，重复重登无副作用，也不覆盖用户手动 `profile use` 的选择。
 - 临时选择另一套已存在的上下文使用 `--profile <name>`；永久切换使用 `arkcli profile use <name>`
 - 需要重选 Project 时使用 `arkcli profile project [<name>]`。根命令不再提供 `--project-name`，`ARK_PROJECT_NAME` 也不参与运行时解析
 

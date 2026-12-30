@@ -52,7 +52,7 @@ Step 2  查是否已有可复用 Endpoint     ★必查★
               └─ 无匹配 EP（账号下只有别的模型的 EP 不算匹配）─► Step 3
 
 Step 3  创建 Endpoint                 ★唯一写操作★
-          └─► arkcli-deploy：只读核对 + 与用户确认，再真建（不支持 --dry-run）
+          └─► arkcli-deploy：只读核对 + 与用户确认，再真建（可用 +deploy --dry-run 离线预演，预演不代替确认）
               （二次确认协议见 arkcli-shared）
 
 Step 4  (可选) 生成调用示例
@@ -68,7 +68,7 @@ Step 5  回执
 - **Step 2 必查、但只复用"匹配"的**：仅当 `list --mine` 里存在**绑定目标模型/版本**且**状态可用(如 Running)**的 endpoint 才跳过 Step 3 复用它；账号下别的模型的 endpoint **不算匹配**，不能拿来顶。多个匹配时，使用宿主结构化选择能力展示本轮结果中的 endpoint-id、绑定模型/版本、状态和名称；宿主不支持时才退化为精简编号列表。用户选定后直接复用该 ID，不重新查询同一批结果，也不把“选中已有 Endpoint”当成授权创建新资源。无匹配就正常走 Step 3 创建。
 - **语音模型不是 onboarding 目标**：广场可搜到的语音模型只代表可发现，不代表 arkcli 可调用、可部署、可生成示例、可查用量/费用；Step 1 一旦确认是语音模型，流程必须停止，不进入 Step 2-Step 4。
 - **不要补替代接入路径**：语音模型命中后只回答 arkcli 边界；不要主动推荐控制台 / OpenAPI / SDK 接入步骤或链接。
-- **Step 3 是唯一写操作**：套用 [`../arkcli-shared/SKILL.md`](../arkcli-shared/SKILL.md) 的二次确认 + 实名闸门；`+deploy` 不支持 `--dry-run`，用户语气再急也要先只读核对并确认。
+- **Step 3 是唯一写操作**：套用 [`../arkcli-shared/SKILL.md`](../arkcli-shared/SKILL.md) 的二次确认 + 实名闸门；需要预演时可用 `+deploy ... --dry-run` 生成离线条件分支计划，它不代替确认；用户语气再急也要先只读核对并确认。
 - **Step 4 可选、可降级**：`+code-example` 的示例按 model-version 提供，部分版本后端无 group 会返回 not found；这是预期内的覆盖缺口，降级到控制台示例页即可，不要把它当链路失败。
 - 全程是**编排**：每一步把控制权交给 owning skill，不在本文复述其参数。
 

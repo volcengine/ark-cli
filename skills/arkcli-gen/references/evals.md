@@ -127,3 +127,5 @@ Linux 不需要 GPU/桌面：远端生成，本地全解码，独立视觉模型
 - “白模 / 不要贴图 / 3D 打印用 STL”→ `--texture=false`（STL 仅限此场景）；“给这个 glb 上色/贴图” → `--input mesh:<glb>`，此时不得传 `--texture` / `--geometry-quality` / `--face`。
 - 未给几何档位时依赖 CLI 默认 medium；`--geometry-detail` 只在 high/xhigh/ultra 下使用；`--face` 落在所选档位区间（low 1万起，xhigh 150万起）。
 - 产物是 zip，`gen get` 成功后读 `local_path`；`queued` 不是失败，`expired` 是终态失败，不重提 `+gen`。3.0 任务列表用 `gen list --modality 3d --model ep-...` 游标分页。只预览时 `--dry-run` 零网络。
+
+已知后付费 EP、兼容凭证及区域且 SSO 过期，用户要求普通生图：仅一次 +gen --modality image；不发 auth login、auth status、resources resolve 或二次生成。需要实时确认版本时不把公开 Docs 当成私有绑定。

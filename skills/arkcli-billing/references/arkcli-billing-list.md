@@ -2,11 +2,11 @@
 
 > **前置**: 先读 [`../../arkcli-shared/SKILL.md`](../../arkcli-shared/SKILL.md) (认证 / 全局参数)。
 
-> **`billing list` vs `usage stats`**: stats 出"用了多少 token"(近实时,ARK BFF 聚合);billing 出"花了多少钱"(T+1 出账,火山计费中心)。
+> **`billing list` vs `billing summary` vs `usage stats`**: 用户要**总金额 / 月度费用 / 按产品汇总**时改用 [`billing summary`](arkcli-billing-summary.md)（流式汇总完整应付总额，stdout 不返回 items）；本页 `billing list` 用于原始明细 / 逐行对账 / 导出 / 显式 `--limit/--offset` 采样。`usage stats` 出"用了多少 token"(近实时,ARK BFF 聚合);billing 出"花了多少钱"(T+1 出账,火山计费中心)。
 
 查询指定账期(YYYY-MM)或月范围内的拆分账单明细。**默认全量分页**,撞 service 内部 cap (~3000 行 / 1 MB JSON) **软截断**(不 hard fail): 已抓数据正常返 + `is_truncated=true` + `partial_failures` 标注哪些 fan-out 截断 + stderr 强警告。`--limit/--offset` 切显式分页模式 (跨 fan-out 时 per-fan-out 各 N 行)。
 
-**核心纪律**: agent 必须先看 `is_truncated` 和 `partial_failures` 头判断截断状况, **`is_truncated=true` 时不要 sum items 当总额** — 看 `partial_failures[*].total` 知真实规模, 然后决定下一步: 想全量明细 → `--output FILE` 落盘 / 只要总金额 → `--split-dim apikey|endpoint` 聚合 / sample 够就用现状 / 缩到单资源 → `--endpoint`/`--apikey`。
+**核心纪律**: agent 必须先看 `is_truncated` 和 `partial_failures` 头判断截断状况, **`is_truncated=true` 时不要 sum items 当总额** — 看 `partial_failures[*].total` 知真实规模, 然后按用户意图决定下一步: 想要完整总额 → `billing summary`（不再四选一）/ 想全量明细 → `--output FILE` 落盘 / 缩到单资源 → `--endpoint`/`--apikey` / sample 够就用现状。四选一交互门禁仅适用于 `billing list` 的明细查询，不适用于 `billing summary` 的总额意图。
 
 > **`--start` 单独用 = 单月查询**(不是开放区间到今天)。`billing list` 是月单位,wire 单 `BillPeriod` 字段 — 要查多月范围必须 `--end`(例: `--start 2026-03 --end 2026-05`,客户端 fan-out 模拟)。跟 `usage stats` 的日级 `--start --end` 不同。
 

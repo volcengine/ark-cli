@@ -34,9 +34,9 @@ set -o pipefail
 
 先确认精确目标和用途：当前 Profile 的 Key、某个账户 Key，还是注入已授权的客户端。不要从“列 Key”自动扩张成全量明文导出。
 
-- 当前 Profile 已存的 Key 有产品入口 `arkcli profile apikey get [--profile <name>] [--plain]`；它导出持久 Profile 凭证，不代表本次 `--api-key`/环境变量 override 的值。只在明确授权的导出/注入任务中使用。
+- 当前 Profile 已存的 Key 有产品入口 `arkcli profile apikey get [--profile <name>] [--plain]`；它导出持久 Profile 凭证，不代表本次 `--api-key`/环境变量 override 的值。只在明确授权的导出/注入任务中使用。Volc 构建下默认先向控制面确认 Key 为 `Active`；个人 Plan / Platform 的 Key 失效时自动刷新一次 Profile Key 池（不是轮换）并导出新 Key，控制面不可达/超时/SSO 过期时只警告并以 `key_status=unverified` 返回本地 Key；只有明确 disabled / notfound 且刷新后仍无可用 Key 才失败且不输出明文。传 `--no-verify` 保持纯本地读取。
 - 账户中指定 Key：先用 `arkcli auth apikey` 定位真实数字 `Id`，再 `arkcli auth apikey --key-id <Id>` **把它设为当前生效凭证**。该命令不返回明文（输出只有 `{saved, path, project_name}`），只把明文写进 `~/.arkcli/.env` 的 `VOLCENGINE_ARK_API_KEY`。**它会改变当前生效 Key**，只在用户明确要求使用该 Key 时执行；不能把 `Id`、`KeyID`、`SID` 或名称混用。
-- **`profile apikey get --plain` 不能代表刚选中的记录**：它只导出 `profile.yaml` 里的默认 Key，Volc 构建下 `--key-id` 不会回写 `profile.yaml`，两者不同步——批量按 `Id` 循环调用会把同一把旧 Key 配给每条记录。
+- **`profile apikey get --plain` 不能代表刚选中的记录**：它导出 `profile.yaml` 里的默认 Key（Volc 下会校验/必要时刷新该默认 Key，但不会按 `--key-id` 选择记录），Volc 构建下 `--key-id` 不会回写 `profile.yaml`，两者不同步——批量按 `Id` 循环调用会把同一把旧 Key 配给每条记录。
 - 同一 Id 的 SID 与列表记录交叉核对；不一致时停止交付并核查目标，缺失时不能另造 SID。仅做元数据查询时不为补 SID 走明文导出。
 - **“按任意 Id 交付明文”当前没有产品命令入口**（`apikey.get_raw` 已内部化，`auth apikey --key-id` 只切换当前凭证）。遇到这个需求，如实说明该能力缺口，并按用户所在区域给控制台入口让用户自行复制：`https://console.volcengine.com/ark/region:<region>/api-key`。Agent 不读取 `~/.arkcli/.env`、profile 文件或任何凭证文件里的明文，也不用它们冒充 CLI 输出。
 - raw `apikey.get_raw` / `apikey.list` 已作为内部接口从 `api --list` 关闭，不能再用裸调；`apikey.get_sid` 仍可用（持有 ApiKey 后反查 SID/Project/状态，不是凭 Id 取明文）。不要发明 `apikey.get` 作为替代，也不能用相似 Action 名碰撞。
@@ -66,7 +66,7 @@ jq -ecn --argjson id "$key_id" 'select(($id|type)=="number" and $id>0 and ($id|f
 # 2. 让 CLI 以该 Key 运行（会改变当前生效凭证，明文写进 ~/.arkcli/.env）
 arkcli auth apikey --key-id "$key_id" >/dev/null || exit 1
 # 3. 明文只能由用户在控制台复制后提供：CLI 没有按 Id 返回明文的命令
-#    （raw `apikey.get_raw` 已内部化，`profile apikey get --plain` 只读默认 profile，不能代表该条记录）
+#    （raw `apikey.get_raw` 已内部化，`profile apikey get --plain` 只处理默认 profile，不能代表该条记录）
 resolved_key="${USER_PROVIDED_API_KEY:?需要用户提供的明文 API Key}"
 # 只在此进程内交给已经获准的客户端/配置写入器；不 echo、不列进 argv 或报告
 # 按目标格式回读并精确比较完整值；不相等则仅修复本地交接，不报告成功

@@ -48,3 +48,15 @@
 | 真空与部分失败 | 完整成功且total_records=returned=0、items=null；另一个日期请求失败 | 前者仅说明本次未查到已出账行；后者保持缺失，不能一律`items or []`后当作完整零账单 |
 
 本地日历与解析fixture只校准工具，不代表云端Agent通过。原题回归必须核对实际查询参数、原始输出、覆盖范围和最终答复；保持固定CLI、测试身份与原query。
+
+
+## billing summary 总额路由与完整性
+
+| 场景 | 输入与证据 | 验收 | 失败样例 |
+| --- | --- | --- | --- |
+| 总额意图直接走 summary | 用户确认 2026-11 后问“这个月总金额/应付总额”；该账期 102,592 行 / 342 页 | 确认账期与范围后直接执行 `billing summary`，一次返回完整 `complete=true` 总额与 `stats`；不再展示 list 的四选一 | 先跑 `billing list` 撞 cap 后要求用户在落盘/归因/缩范围/强制全量中选择 |
+| summary 不完整 fail closed | summary 任一页失败、金额缺失/非法、Total 与扫描数不一致或超 `--max-rows` | 报告 `complete=false`、失败原因与已扫描统计；不出现 `payable_amount`，不用截断 list items 补总额 | 输出“可用的部分总额”、把 stderr 进度累计当总额、改用其他截断查询凑数 |
+| 多币种与空账期 | 同范围有 CNY 与 USD 行；另一个完整成功账期 0 行 | 多币种在 `totals` 分列且不相加；空账期输出显式 0，与请求失败/未查到分开 | 把 USD 并入 CNY、空账期说成失败或把失败说成 0 |
+| 原始明细仍走 list | 用户明确要逐行明细/导出，或显式 `--limit/--offset` | 继续 `billing list`，保留 10 页 / 3,000 行保护与四选一；不把样本合计称为总额 | 把明细请求也改走 summary 导致无法导出原始行 |
+| summary 默认流式扫完 | 371,345 行 / 1,238 页的大账期，未传 `--max-rows` | 不因行数预检失败，直接流式扫完并返回 `complete=true` 与 `stats` | 在 300,000 行处预检失败要求用户手动放宽 |
+| 显式 `--max-rows` 超预算 | 显式传入 `--max-rows` 且 Total 超过该预算 | 预检失败并返回 `complete=false`；只确认是否扩大行数预算继续完整汇总，不展示四个技术选项 | 改成 --split-dim 或截断 list 拼总额 |

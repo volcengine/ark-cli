@@ -8,6 +8,17 @@
 arkcli infer batch create \
   --name <job-name> \
   --model <foundation-model-name> --model-version <version> \
+  --input-local ./input.jsonl \
+  [--description <text>] [--completion-window 28d] \
+  [--tag key=value] [--dry-run]
+```
+
+指定已有 TOS 输入和输出：
+
+```bash
+arkcli infer batch create \
+  --name <job-name> \
+  --model <foundation-model-name> --model-version <version> \
   --input tos://<input-bucket>/<input-object.jsonl> \
   --output-dir tos://<output-bucket>/<output-prefix>/ \
   [--description <text>] [--completion-window 28d] \
@@ -19,8 +30,7 @@ arkcli infer batch create \
 ```bash
 arkcli infer batch create \
   --name <job-name> --custom-model-id <cm-id> \
-  --input tos://<input-bucket>/<input-object.jsonl> \
-  --output-dir tos://<output-bucket>/<output-prefix>/ \
+  --input-local ./input.jsonl \
   [--description <text>] [--completion-window 28d] [--dry-run]
 ```
 
@@ -28,10 +38,12 @@ arkcli infer batch create \
 
 - `--model` 与 `--custom-model-id` 互斥；基础模型创建必须同时给 `--model-version`。
 - `ModelReference` 不接受 Endpoint ID；不要用 `ep-*` 替代模型。
-- 输入和输出必须是已有 TOS 位置。输入 ObjectKey 非空；输出 ObjectKey 必须以 `/` 结尾；二者都不能包含连续 `//`。
+- `--input-local` 与 `--input` 互斥。`--input-local` 只接受本地 `.jsonl` 文件，上传到当前 profile 对应的项目 TOS 桶；未显式指定 `--output-dir` 时自动生成同级输出目录。
+- `--input` 必须是已有 TOS 对象，并且必须同时提供 `--output-dir`。输出 ObjectKey 必须以 `/` 结尾；输入、输出 ObjectKey 都不能包含连续 `//`。
+- 使用 `--input-local` 时 CLI 会准备输出目录标记。直接使用 `--input` + `--output-dir` 时，如果后端因为输出前缀下没有对象而返回 `OperationDenied.OutputDirTosLocation`，CLI 会创建目录标记并安全重试一次；这是 pre-create 校验失败，不会创建重复任务。
 - CompletionWindow 当前支持 `1d` 到 `28d`，默认 `28d`。
 - `--tag key=value` 可重复；key 不能为空。
-- 首版不提供本地文件上传、自动创建存储位置、结果下载或 `--group`。
+- 不提供 `--group`；结果下载和主动通知不在 `infer batch` 命令内。
 
 ## Preview、风险与真实创建
 
@@ -47,3 +59,9 @@ arkcli infer batch wait <job-id> --interval 5s --timeout 1h
 ```
 
 如果创建超时、连接中断或未返回 ID，不得立即重复创建。先使用 `infer batch list` 按名称、模型、输入和输出位置只读核查；仍不能确认时报告 unknown。
+
+## 返回位置
+
+- 本地输入上传后返回类似 `tos://ark-auto-<account>-<region>-<project>/ark-batch/<uuid>/input.jsonl`。
+- 自动输出目录为同前缀下的 `out/`。
+- 任务结果约定写入 `{OutputDirTosLocation}/{job-id}/output/results.jsonl`，错误写入 `{OutputDirTosLocation}/{job-id}/error/errors.jsonl`。

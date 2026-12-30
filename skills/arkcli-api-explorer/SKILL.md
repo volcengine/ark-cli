@@ -17,7 +17,7 @@ metadata:
 ## 使用原则
 
 - `unknown action` 先查本地 `api --list`，使用完整注册名，不凭近似业务名猜 Action；`MissingParameter` 按当前契约里的字段名与大小写补齐，不轮流试 `Id/ID/KeyID`。
-- 查询 API Key 时，先读 [Auth 的 API Key 查询与交付](../arkcli-auth/references/api-key-query.md)：`auth apikey` 只定位元数据；`auth apikey --key-id <Id>` 只把该 Key 设为当前生效凭证（不返回明文），明文须由用户从控制台提供，`profile apikey get --plain` 不代表某条记录，不默认回显明文或轮换。
+- 查询 API Key 时，先读 [Auth 的 API Key 查询与交付](../arkcli-auth/references/api-key-query.md)：`auth apikey` 只定位元数据；`auth apikey --key-id <Id>` 只把该 Key 设为当前生效凭证（不返回明文），明文须由用户从控制台提供，`profile apikey get --plain` 不代表某条记录；Volc 下默认校验 Active、必要时刷新 Key 池（不是轮换），无法验证时以 unverified 返回本地 Key；只有明确 disabled/notfound 且刷新后仍无可用 Key 才失败，`--no-verify` 才纯本地读取。
 - 安装态未必有仓库源码：优先读同版本 Skill/reference 与已注册目录；能访问源码时再查 req/resp JSON tag。没有确定的契约来源就说明缺口并停止，不能虚构本地 `internal/apis` 文件已被检查。
 
 - 先产品命令：`arkcli <domain> <verb>` 或 `arkcli +<shortcut>`

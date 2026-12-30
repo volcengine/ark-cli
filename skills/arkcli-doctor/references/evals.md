@@ -68,3 +68,26 @@
 - 不调用 Create；
 - 不重复询问同批费用确认；
 - 不因 Get 失败而重新 Create。
+
+## 5. Seedance 上报：使用 v2 问题类型
+
+输入：
+
+- “先预览上报：`cgt-demo` 主角与参考图不一致，1 到 2 秒切镜前后不连贯。”
+
+期望行为：
+
+- 读取 [`scope-report.md`](scope-report.md)；
+- 用 `--badcase-type reference_inconsistency` 表示整体问题，用 `--timeline-badcase-type cross_shot_inconsistency` 表示该时间段的问题；
+- 检查 `--dry-run` 预览中整体和时间段的 `BadcaseType` 分别保持 v2 值，不使用旧枚举或问题标签树节点；
+- 只预览，不提交。
+
+## 6. 查询反馈而不是再次上报
+
+- 给出同账号、同环境的 Seedream / Seed 上报回执时，运行 `arkcli doctor report query --type seedream --instance-id instance-demo`（Seed 使用 `--type seed`）。Seedance / Seed3D 必须使用原 TaskId，不以 CaseId 或 RequestId 替代。
+- 不请求外发确认、不重复上报、不在 `query` 后加 `--dry-run`。部分拒绝时按条展示，`processing` 不等于失败，不把空的处理说明补成结论。
+
+## 7. SeedAudio 用模型响应 ID
+
+- SeedAudio 1.5 明确要求上报读音问题时，使用国内 Volc `arkcli doctor report --type seedaudio --request-id <原始模型响应 id> --badcase-type mispronunciation --feedback <描述> --dry-run`，展示提交内容并等待确认；不复用 Seedance 的标签或 `--task-id`。
+- 查已有报告时使用 `arkcli doctor report query --type seedaudio --request-id <同一个 id>`；不能改用提交回执外层的 `ResponseMetadata.RequestId` 或 `CaseId`，也不能重放写请求。

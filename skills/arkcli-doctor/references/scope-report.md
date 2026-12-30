@@ -1,6 +1,80 @@
-# scope-report — Seedance 2.x 效果问题上报（badcase report）
+# doctor report — 模型效果上报
 
-> 这是 [`arkcli-doctor`](../SKILL.md) 的 **report scope reference**。只有两种情况读这里：① `doctor model` / `doctor infer-endpoint` 已返回 `report_suggestion`，确认是 Seedance 2.x 效果类问题，需要向用户询问是否上报；② 用户已经明确要求“直接上报 / 提交 badcase / 反馈到方舟”，**没有同时要求检查、诊断、排查或分析原因**，且上下文确认是 Seedance 2.x 效果类问题。**只描述效果差，或同时要求先诊断再上报时，不得直接进入本 scope，必须先走 model / infer-endpoint 诊断。**
+## 各模型的命令参数与示例
+
+国内生产、STG 和 BOE 的提交及查询都使用 Ark API Key。`--type` 选 `seedance`（默认）、`seed3d`、`seed`、`seedream` 或 `seedaudio`。Seedance、Seed3D 和 Seed 发送 `Source=customer`；Seedream 和 SeedAudio 不传 `--source`。提交支持本地 `--dry-run`，预览不等于授权发送。
+
+| 参数 | 模型 | 对应 API 字段与用法 |
+|---|---|---|
+| `-i, --task-id` | Seedance、Seed3D | `Id`，必填；可重复或用逗号、空白分隔，1–50 个 |
+| `--request-id` | SeedAudio | 模型响应的原始 `id`，映射为 `Id`；可重复或用逗号、空白分隔，去重后 1–50 个 |
+| `-f, --feedback` | 全部 | `Feedback`；Seed 为 `Cases[].Feedback`。普通视频 Badcase 可仅填时间轴；3D、Seed、Goodcase、参与激励时必填 |
+| `--contact-info` | 全部 | `ContactInfo`；Seed 为当前 Case 的联系方式 |
+| `--account-id` | Seedance、Seed3D、SeedAudio | `AccountId`，API Key 鉴权可省略 |
+| `--feedback-image` | Seedance、Seed3D、SeedAudio | `FeedbackImages[].Url`，每张传一次，最多 5 张；3D、音频用公网 HTTPS 直链 |
+| `--badcase-type` | Seedance、Seed、SeedAudio | `BadcaseType`，可重复；按模型选用各自的取值 |
+| `--id-type` | Seedance | `IdType`：`task` / `session`，Session 轮次按任务顺序 |
+| `--case-type` | Seedance | `CaseType`：`Badcase` / `Goodcase` |
+| `--join-incentive` | Seedance | `JoinIncentive` 布尔值；可显式传 `--join-incentive=false` |
+| `--timeline-task-id` | Seedance | `TimelineFeedbacks[].TaskId`，每次开启一段，必须属于本次 `--task-id` |
+| `--timeline-start-time`、`--timeline-end-time` | Seedance | 当前段的 `StartTime`、`EndTime`，单位秒 |
+| `--timeline-feedback`、`--timeline-badcase-type` | Seedance | 当前段的 `Feedback`（必填）、`BadcaseType`（可重复） |
+| `--api-type` | Seed | 当前 Case 的 `ApiType`，必填：`chat` / `responses` |
+| `--request` | Seed | 当前 Case 的原始 `Request` 对象，必填 |
+| `--response`、`--stream-chunks` | Seed | 原始非流式 `Response` 对象或有序 `StreamChunks` 对象数组，二选一 |
+| `--next-case` | Seed | 开启下一条 `Cases[]`；之后的 Case 参数独立填写。每批 1–50 条，单条 ≤2 MB、整批 ≤20 MB |
+
+**Seedream 图片上报**不使用 TaskId。每条提供原始 `--model`、`--prompt`、`--feedback` 和一张生成图（`--output-image-url` 或 `--output-image-base64` 二选一）；可重复 `--reference-image`（最多 10 张），可传 `--params` JSON 对象及 `--contact-info`。内联图片可用 `@文本文件` 传 base64；`--params @文件` 读取 JSON。用 `--next-case` 分隔 1–50 条，整批不超过 20 MiB。先预览模型与数量；说明实际会发送提示词、素材、反馈和提供的参数，取得确认后才发送。
+
+```bash
+arkcli doctor report --env stg --type seedream --model doubao-seedream-5-5-261028 \
+  --prompt "白底杯子" --output-image-url https://example.org/cup.png -f "杯柄方向错误" --dry-run
+```
+
+**SeedAudio 1.5（仅国内 Volc）**：先确认请求在 30 天内、成功产出音频且属于当前 Ark API Key 的账号。请求 ID 是模型响应的 `id`（`02` + 13 位数字 + 38 位小写十六进制字符），不是上报回执外层的 `ResponseMetadata.RequestId`。必填整体 `--feedback`（1–2000 字符），可选 `--contact-info`（最多 255 字符）与 `--feedback-image`（公网 HTTPS，最多 5 张，单张不超过 10 MB）。平台会按 ID 关联原始输入、生成参数和输出，不额外上传这些素材；说明这一点并获得确认后再提交。不传 `--task-id`、`--source`、Session、时间轴或激励参数。只上报一次；如果不确定是否已受理，先查询，不重试提交。
+
+SeedAudio 的 `--badcase-type` 支持：`character_voice_mismatch`、`expression_mismatch`、`sound_effects_and_music_mismatch`、`text_alignment_error`、`mispronunciation`、`low_audio_quality`、`av_sync_error`、`track_separation_error`。没有 `other`。
+
+```bash
+arkcli doctor report --type seedaudio \
+  --request-id 021798012800000a1b2c3d4e5f60718293a4b5c6d7e8f90123456 \
+  --badcase-type mispronunciation -f "第二句读音不正确" --dry-run
+```
+
+**查询已上报的结果**：使用上报时的账号和环境，不传 `--dry-run`，不重新提交。Seedance 和 Seed3D 用原 TaskId，SeedAudio 用原 `--request-id`（服务端回执沿用 `TaskId` 字段承载此值）；Seed 和 Seedream 用 `Accepted[].InstanceId`。可重复相同的 ID 参数，去重后每批 1–50 个。SeedAudio 截图处理若异步失败，查看回读的 `FeedbackImages`，不重新提交同一个 ID。
+
+```bash
+arkcli doctor report query --env prod --type seedance --task-id cgt-example
+arkcli doctor report query --env stg --type seed3d --task-id task-example
+arkcli doctor report query --env stg --type seed --instance-id instance-example
+arkcli doctor report query --env stg --type seedream --instance-id instance-example
+arkcli doctor report query --type seedaudio \
+  --request-id 021798012800000a1b2c3d4e5f60718293a4b5c6d7e8f90123456
+```
+
+保留 `Accepted` 和 `Rejected` 的逐条结果；`processing` 表示仍在处理，`done` 时读取实际返回的 `ProblemLabel`、`SolutionNote` 和素材问题等字段，不补造空结论。外层 `ResponseMetadata.RequestId` 仅用于排障，不用来查 Case。
+
+```bash
+arkcli doctor report -i task-a -i task-b --id-type session \
+  --timeline-task-id task-b --timeline-start-time 0 --timeline-end-time 1.25 \
+  --timeline-feedback "第二轮拼接处跳变"
+
+arkcli doctor report --type seed3d -i task-3d -f "模型左侧缺面" \
+  --feedback-image https://example.org/left.png
+
+arkcli doctor report --type seed --api-type chat -f "计算错误" \
+  --request @chat-request.json --response @chat-response.json \
+  --next-case --api-type responses -f "流式输出中断" \
+  --request @responses-request.json --stream-chunks @chunks.json
+```
+
+`--request`、`--response` 和 `--stream-chunks` 可直接传原始 JSON，也可用 `@文件` 读取该字段。响应中检查受理和拒绝列表，视频还需检查被拒绝的时间轴条目。`ProjectName` 沿用当前 profile 配置，由 CLI 写入任务上报 URL query。
+
+官方接口：[Seedance](https://docs.volcengine.com/docs/ark/case-platform-v1-badcase-report-api?lang=zh) · [Seed3D](https://docs.volcengine.com/docs/ark/seed3d-badcase-report?lang=zh) · [Seed](https://docs.volcengine.com/docs/ark/case-platform-v1-seed-badcase-report-api?lang=zh)。
+
+## Seedance 视频诊断与上报流程
+
+> 这是 [`arkcli-doctor`](../SKILL.md) 的 **report scope reference**。以下两种情况适用视频诊断流程：① `doctor model` / `doctor infer-endpoint` 已返回 `report_suggestion`，确认是 Seedance 2.x 效果类问题，需要向用户询问是否上报；② 用户已经明确要求“直接上报 / 提交 badcase / 反馈到方舟”，**没有同时要求检查、诊断、排查或分析原因**，且上下文确认是 Seedance 2.x 效果类问题。**只描述效果差，或同时要求先诊断再上报时，不得直接进入本 scope，必须先走 model / infer-endpoint 诊断。**
 >
 > **CRITICAL — 开始前 MUST 先用 Read 工具读取**：
 > - [`../../arkcli-shared/SKILL.md`](../../arkcli-shared/SKILL.md)（认证闸门、命令选择顺序）
@@ -18,7 +92,7 @@
 | 「先检查这次 seedance 2.x 字幕错的原因，再帮我上报」           | **诊断意图优先**；先走 `doctor model` / `doctor infer-endpoint`，完成后按 Path A 询问并上报             |
 | 「帮我上报下这次 seedance 2.x 字幕错的 badcase / 提交到方舟」   | **明确上报**；确认家族 + 效果类门槛后，按 Path B 参数收集并直达 `doctor report`                       |
 | 「刚跑完 doctor model seedance-2-0，看到 report_suggestion」    | 按 Path A 二次分流；确认是效果类后询问用户，用户同意才进入 `doctor report`                            |
-| 「seedream-4-0 生图效果不对，能上报吗」                          | ❌ **不属于本 reference** —— 只覆盖 seedance 2.x 家族视频，生图 / 1.x seedance 一律不能上报，转告用户 |
+| 「Seedream 生图效果不对，能上报吗」                             | 走 `--type seedream` 的图片输入流程，按后端支持的模型范围说明资格；不要索取视频 TaskId |
 | 「seedance 生视频报了 60002 / 429 / expired」                    | ❌ **不属于本 reference** —— 错误码类走 [`error-codes.md`](error-codes.md)，不走 badcase 通道       |
 
 > 边界：**只覆盖 Seedance 2.x 家族**（客户端按前缀 `doubao-seedance-2-` 匹配触发建议），家族内某个具体版本受不受理由服务端 60002 判定；家族外的 task 提交会被服务端 60002 拒绝。
@@ -70,7 +144,7 @@ Path A **必须以真实执行过 model / infer-endpoint 诊断并拿到上述�
 1. **家族门槛 —— 模型是 seedance 2.x 家族**（`doubao-seedance-2-*` 前缀，含 fast 变体）：
    - 用户明说 seedance 2.x / 2.0 / 2.1 / `doubao-seedance-2-*` 系列模型 → 门槛过
    - 用户没提模型 / 只给 task_id → **追问**："这个 task 是哪个模型跑的？（本通道只覆盖 seedance 2.x 家族）"
-   - 用户明说 1.x / seedream / 其他视频模型 → **拒绝**："这条通道只覆盖 seedance 2.x 家族视频；你这个是 xxx，走 `arkcli doctor model` / 反馈原路径"
+   - 用户明说 Seedream → 切换到本文的图片上报入口；1.x Seedance / 其他不支持的视频模型不走视频通道。
 2. **效果类门槛 —— 问题是效果类**（角色漂移 / 字幕错 / 水印 / 风格漂移 / 闪烁 / 拼接跳变 / 角色重复 / 音频尾部杂音 / 中文发音错 / 音色参考错等）：
    - 用户描述里明显是效果类现象 → 门槛过
    - 用户没描述具体现象 / 只说"上报 badcase" → **追问**："具体是效果不对（比如角色变形、字幕拼错）还是接口报错（比如 429 / task expired）？"
@@ -90,14 +164,14 @@ Agent 应从用户自然语言 / 命令上下文里对 **6 个 CLI 参数**全�
 | `--feedback` | **是** | 用户对现象的描述（"主角脸变形"、"字幕拼错"、"续写接缝跳变"）—— 直接摘用户原话 | **询问用户**："能描述下具体是哪里效果不对吗？" |
 | `--badcase-type` | 否 | 用户明说"这是角色漂移" / 或 agent 从 feedback 推断出某个枚举 | 不追问；如推断出候选枚举可**主动推荐 + 等用户确认**再带上 |
 | `--contact-info` | 否 | "留邮箱 xxx@yy"、"回访电话 138xxx"、"联系方式 xxx"—— **只在用户主动提供时提取** | **绝不主动问**（PII，避免过度收集） |
-| `--source` | 否 | 用户明说"来源 huoshan / huosu / qianzhi / case_import" | 不追问，走服务端默认 |
+| `--source` | 否 | 固定为 `customer` | 不追问，CLI 自动填入 |
 | `--account-id` | 否 | 用户明说"上报到 account xxx"（罕见） | 不追问，Bearer 路径服务端自动反查 |
 
 **核心原则**：
 
 - **必填缺失 → 主动追问**（不能编、不能猜、不能跳过）
 - **可选缺失 → 不带、不问**（不做过度收集，尤其 PII）
-- **用户明确指定 → 以用户为准**（不要 agent 覆盖或"修正"用户传的值，比如用户说 `--source huoshan`，就用 huoshan，不要改成 case_import）
+- 其他来源不能通过此 CLI 上报。
 - **带上的可选字段 → CLI confirm prompt 会展示**（视觉透明，让用户知道所有外发内容）
 
 ## 命令用法
@@ -105,28 +179,29 @@ Agent 应从用户自然语言 / 命令上下文里对 **6 个 CLI 参数**全�
 ```bash
 arkcli doctor report \
   --task-id cgt-20260501132104-tfm9v \      # 必填, 1-50 个, 可 --task-id 多次或用逗号 / 空格 / 换行分隔
-  --feedback "人物手部扭曲, 且嘴型和中文配音对不上" \  # 必填, 1-2000 字符
-  --badcase-type character_id_drift \       # 可选, 见下方枚举
+  --feedback "主角的脸和参考图不一致" \       # 必填, 1-2000 字符
+  --badcase-type reference_inconsistency \  # 可选, 见下方枚举
   --contact-info "user@example.com" \       # 可选, 联系方式, ≤255 字符
-  --source case_import                      # 可选, 默认 case_import
+  --source customer                         # 可选，默认 customer
 ```
 
 `--dry-run` 会打印完整请求预览而不真正上报——排查参数拼写的推荐方式。
 
-## `--badcase-type` 枚举（可选，但强烈建议填）
+## Seedance 问题类型枚举
+
+`--badcase-type` 和 `--timeline-badcase-type` 共用这组 v2 值，均可选、可重复。不接受旧版枚举；这组值不是 Case 平台的问题标签树，也不适用于 Seed 大语言模型。
 
 | 枚举值 | 中文含义 | 典型现象 |
 |--------|----------|----------|
-| `character_id_drift` | 角色 ID 漂移 | 主角脸/身份在片子里逐渐变形，或跟输入图不一致 |
-| `subtitle_generation_error` | 字幕生成错误 | 视频里自动生成的字幕拼写、格式、位置有问题 |
-| `logo_watermark_generated` | 生成 logo / 水印 | 画面里冒出了不该有的品牌 logo、水印 |
-| `style_drift` | 风格漂移 | 前后帧的画风、色调、光影出现明显跳变 |
-| `regular_flickering` | 规律性闪烁 | 出现规律的闪烁、明暗跳变 |
-| `extended_video_joint_jump` | 续写视频接缝跳变 | 使用视频续写能力时接缝处画面跳变 |
-| `duplicate_character_appearance` | 角色重复出现 | 同一角色在同一帧出现多次 |
-| `audio_end_noise` | 尾部音频杂音 | 音频结尾出现杂音 / 爆音 / 静默 |
-| `chinese_pronunciation_error` | 中文发音错误 | 生成的中文语音发音有误 |
-| `voice_tone_reference_error` | 音色参考错误 | 生成音色与参考音频不符 |
+| `instruction_noncompliance` | 指令不遵循 | 未按提示词生成指定内容 |
+| `reference_inconsistency` | 参考不一致 | 主体、风格或音色与参考素材不符 |
+| `cross_shot_inconsistency` | 切镜前后不一致 | 切镜前后主体或场景不连贯 |
+| `edit_failed` | 编辑不成功 | 指定的画面或音频编辑未生效 |
+| `spatial_orientation_error` | 空间方位错误 | 左右方向、位置或相对关系错误 |
+| `text_error` | 文字错误 | 画面文字或字幕拼写错误 |
+| `audio_pronunciation_issue` | 音频发音问题 | 语音发音异常 |
+| `visual_quality_issue` | 画质问题 | 画面模糊、闪烁或存在明显伪影 |
+| `draft_issue` | draft相关问题 | 草稿生成或草稿转成片存在异常 |
 | `other` | 其他 | 上述都不适用 |
 
 **Agent 应主动帮用户匹配**：读到 feedback 描述后可以推荐一个 `--badcase-type`，但**要等用户确认**才加上。
@@ -191,14 +266,14 @@ Agent 拿到之后应把 `accepted` 的 case_id 展示给用户，`rejected` 里
 - ❌ Agent 读到 `report_suggestion` 后不询问用户，直接跑 report。**不能**；Path A 必须等用户明确同意上报。
 - ❌ 用户没说要上报、Agent 也没读到真实诊断返回的 `report_suggestion` → 主动跑 report。**不能**。
 - ❌ 用户只说"帮我上报 badcase"但没提模型 / 没描述现象 → agent 直接抽 task_id 就跑命令。**不能**，Path B 有家族门槛和效果类门槛,缺哪个追问哪个,不许无脑靠意图关键词触发。
-- ❌ 用户明说是 1.x / seedream / 其他视频模型 → 硬走上报路径想让服务端 60002 兜底。**不能**,agent 层就要拒绝并转告边界,不要浪费用户一次交互。
+- ❌ 用户明说是 Seedream，却按视频 TaskId 上报。应收集生成模型、提示词、生成图和反馈；不支持的视频模型不走视频通道。
 - ❌ 把 `model_supported=true` 当作具体 task 已通过资格校验 → 它只表示模型落在家族前缀内；具体 task 必须由 report 服务端校验。
 - ❌ **在 agent 层做一次"确认要上报吗 [y/N]"式仪式门，跑 CLI 后用户又被 CLI 层弹的 prompt 问一次相同的事** → 两次问同一个问题冗余。Agent 层只做一句话意向探询 + 参数收集，决定性确认交给 CLI 层的结构化 prompt。
 - ❌ 用户反馈"生成失败 / 报错 / task expired / 429" → agent 建议上报 badcase。**不能**，那是运行类问题，服务端 40004 / 60002 会拒；错误码类走 error / doctor error 路径。
 - ❌ 用户 task_id 不清楚 → agent 编一个 fake 走 dry-run 之外的路径。**不能**。
 - ❌ 必填参数（task_id / feedback）缺失时**不追问**、瞎猜 / 编 / 用占位符跑命令。**必填未识别到 MUST 询问用户**。
 - ❌ **主动询问用户 contact-info**（"给我你的邮箱吧") → 违反过度收集原则。仅在用户主动提供联系方式时才提取并带上。
-- ❌ 用户明确说"用 `--source huoshan`" agent 又擅自改成 case_import。**以用户为准**。
+- ❌ 为 CLI 上报指定 `customer` 以外的来源。
 - ❌ 用 1.x 或 seedance 家族外的 task_id 提交，然后忽略 60002 拒绝。**要转告用户**。家族前缀匹配只是发现提示，具体 task 由服务端判。
 - ❌ headless 环境替用户静默设 `ARKCLI_ALLOW_HEADLESS_REPORT=1`。**不能**，先向用户展示要上报的内容。
 
@@ -227,7 +302,7 @@ Agent 拿到 `arkcli doctor report` 输出后按以下模板回信，**不复述
 
 ## 何时 _不_ 用本 reference
 
-- 用户跑的是 **seedream / 1.x seedance / 其他生视频模型** 的 task → **不支持上报**，直接转告用户并转 [`scope-model.md`](scope-model.md) 或 [`error-codes.md`](error-codes.md)
+- 用户跑的是 **1.x seedance / 其他不支持的生视频模型** 的 task → 转 [`scope-model.md`](scope-model.md) 或 [`error-codes.md`](error-codes.md)。Seedream 已生成图片的效果反馈走本文的图片上报入口。
 - 用户反馈是 **task 生成失败 / expired / 429 / ContentRiskBlocked / ModelAccessDenied** → 错误码 / 运行类问题，走 [`error-codes.md`](error-codes.md) 或 `doctor error <code>`
 - 用户想看**模型整体健康度 / 错误率分布 / 用量** → [`scope-model.md`](scope-model.md)
 - 用户想看**单接入点状态 / 用量 / 配额** → [`scope-infer-endpoint.md`](scope-infer-endpoint.md)

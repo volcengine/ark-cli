@@ -4,7 +4,7 @@
 
 ## Agent 必读要点（不要跳过）
 
-1. 子命令穷举：`(空)` / `list` / `uninstall`。**不存在** install / setup / sync / remove。`--path` 是 flag，不是子命令。
+1. 子命令穷举：`(空)` / `list` / `uninstall`。**不存在** install / setup / sync / remove。`--path` 是 flag，不是子命令。`--ask` 是 npm postinstall 内部使用的确认开关（交互终端打印 `[Y/n]`），手动执行 `+connect` 时不要加，非交互环境加了也会直接安装。
 2. 默认行为 = 安装；不要写 `arkcli +connect install`。
 3. 安装走 **authoritative catalog update**：当前 CLI catalog 的每个精确名称一律覆盖现有同名目录；旧 manifest 中已退出 catalog 的名称一律删除。
 4. 其他不同名且从未被 manifest 管理的目录默认保留。目录摘要不阻断安装，但 `uninstall` 默认仍只删除摘要未变化的 managed skills。

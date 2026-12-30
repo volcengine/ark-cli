@@ -5,7 +5,7 @@
 `profile apikey` 是 0.1.16 引入的 API Key 管理子树，跟 `arkcli auth apikey`（只交互选择普通池 Key）**不是同一个东西**：
 
 - `profile apikey list/use/refresh` 操作的是 **profile.yaml 里的 available_api_keys 列表 + default_api_key 选择**
-- `arkcli auth apikey` 操作的是 **普通 API Key 池**，并写入 `.env` 的 `VOLCENGINE_ARK_API_KEY`（identity-level 兼容凭证）；它不读取或修复 Agent Plan 专属 Key，也不读取团队席位 Key
+- `arkcli auth apikey` 操作的是 **普通 API Key 池**，并写入 `.env` 的 `VOLCENGINE_ARK_API_KEY`（identity-level 兼容凭证）；TTY 选择有匹配的 Platform Profile 时还会写入其默认 Key、清除待选择标记，并返回 profile 与脱敏的 new_default。多目标需选择 Profile；读取所选 Key 被拒绝时保留原默认值。它不读取或修复 Agent Plan 专属 Key，也不读取团队席位 Key
 
 ## 命令模板
 
@@ -36,11 +36,13 @@ arkcli profile apikey refresh --profile platform_cn-beijing_default
    - 直接写到 `available_api_keys` 会让数据面 SDK 拿 mask 当 Bearer → server 报 `API key format is incorrect`
    - 普通池和 Agent Plan 个人版池都要对 Active item 调 `GetRawApiKey` 拿真实 Key
 4. **空结果 fail closed**
-   - 对应来源返回零把可用 Key 时，refresh 报类型专属错误，并保留已有 `available_api_keys` / `default_api_key`
+   - Platform 明确无有效替代时保留原选择，标记需要重新选择并提示创建或启用。其他类型的对应来源返回零把可用 Key 时，refresh 报类型专属错误，并保留已有 `available_api_keys` / `default_api_key`
    - 不得把空结果当成功同步，更不能清空本地 Key
-5. **graceful fallback**：控制面拉 key 失败 (登录态/STS 过期、上游临时不可用) → 用 `.env` 缓存单 key 兜底
+5. **graceful fallback**：仅 coding-plan 个人版：控制面拉 key 失败 (登录态/STS 过期、上游临时不可用) → 用 `.env` 缓存单 key 兜底
    - stderr 打 warn：`控制面拉 API Key 列表失败 (NotLogin), 用 .env 缓存单 key 兜底`
    - `profile.available_api_keys` 仅含 1 项，恢复后再 refresh
+
+Platform 登录同步和显式刷新会核验原 Key。原 Key 确认失效后，按本次列表顺序将第一把可用 Key 设为默认，并显示切换前后的脱敏 Key。原 Key 仍有效时继续使用。超时、候选列表不完整或无法读取候选时保留原状态。本机回归可用已删除旧 Key 加唯一候选，验证默认尾号和随后的推理凭证选择。
 
 ## `keys refresh` 的防御用途（后端 key 变更 → 自愈）
 

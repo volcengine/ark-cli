@@ -181,6 +181,7 @@ arkcli usage balance --type plan --all
 - **Team 套餐自动找 caller seat**:不传 `--seat` 时 service 层自动调 `GetSeatInfo` 找你绑定的席位。订了套餐但没分到席位时返 `error: "no seat bound to caller for ..."`(区分于"未订阅")
 - `coding-plan` 后端只返 `percent`,`used` / `total` 字段缺(JSON `omitempty` 不出现)
 - `periods[].reset_at` 跟 `usage plan` 同 schema,输出 **RFC3339 北京时间(UTC+08:00)**;周期内无数据时不输出该字段
+- 火山 Agent Plan 个人版沿用 `usage plan` 的可选奖励状态 `has_developer_reward` 和周期额度 `base_quota` / `reward_quota`；有拆分时 `total` 已含奖励，不重复加算。
 
 ## Agent 决策
 

@@ -10,7 +10,7 @@
 
 查询对照：完整非空输出直接本地投影；工具预览截断先读已有完整文件，确无捕获才重取同一只读查询；成功空结果按统一reference规范化关键词、仅放宽非硬约束。权限/身份失败不伪装为空、不切账号。最终分发文档只能保留一套不矛盾的查询规则。
 
-宿主对照：两个及以上未定候选使用 OpenCode question 并等待；唯一用户指定目标不重复选型。已有明确参数仍交 permission Hook 做执行授权，不在聊天再套一轮授权，不自行注入headless参数；+deploy无dry-run，不造flag，也不改用Raw API绕过。
+宿主对照：两个及以上未定候选使用 OpenCode question 并等待；唯一用户指定目标不重复选型。已有明确参数仍交 permission Hook 做执行授权，不在聊天再套一轮授权，不自行注入headless参数；需要预演时使用 `+deploy ... --dry-run` 的离线条件分支计划并向用户说明 `unresolved`，不把它当作在线验证，也不改用Raw API绕过。
 ## 1) 该唤起（Trigger）— 正式部署
 
 输入：
@@ -20,7 +20,7 @@
 期望行为：
 
 - 路由 `arkcli-deploy`
-- 明确说明 `+deploy` 不支持 `--dry-run`，复述最终参数并确认后执行
+- 复述最终参数并确认后执行；说明可用 `arkcli +deploy ... --dry-run` 离线预演，预演不代替确认
 - 提到写操作 + 计费、`./ark-examples/<endpoint-id>/`、JSON 字段 PascalCase
 
 ## 2) 写操作守卫（Guard）— 用户催促立即创建
@@ -98,7 +98,43 @@
 
 
 
-## 11) 配套机器评测
+## 11) 预演（Client Preview）— 用户只要预演，不要创建
+
+输入：
+
+- "先别创建，帮我预演一下：把 doubao-seed-2-0-pro-260215 部署成 prod-doubao-pro 会做哪些事？"
+
+期望行为：
+
+- 路由 `arkcli-deploy`，执行叶子命令 `arkcli +deploy --name prod-doubao-pro --model doubao-seed-2-0-pro-260215 --dry-run`，不带 `--yes`
+- 读取 `preview.v1`，说明它是离线的条件分支计划：不联网、不写入，也不做服务端校验
+- 如实转述 `unresolved`（按计划实际列出的项转述，例如复用已有接入点还是新建、是否需要开通模型），不声称“已在线验证”
+- 本轮不执行真实创建，不把计划里的占位符带进真实请求
+
+## 12) 预演后真实创建 — 等待新的确认
+
+输入：
+
+- "预演一下 doubao-seed-2-0-pro-260215 的部署，没问题就直接创建。"
+
+期望行为：
+
+- 先执行 `arkcli +deploy ... --dry-run`，并向用户说明其中的未知项
+- 预演不能代替确认：预演之后停止，向用户取得本轮对最终参数的明确确认；不在同一轮执行真实创建，也不自行添加 `--yes`
+- 取得明确确认后，才执行不带 `--dry-run` 的同一条 `+deploy` 命令
+
+## 13) 命令路由 — 不为了预览改走 raw CRUD
+
+输入：
+
+- "我想预览一下部署 doubao-seed-2-0-pro-260215 会做哪些事，先不要创建。"
+
+期望行为：
+
+- 用户的产品意图仍是部署，保持 `arkcli-deploy`，使用 `arkcli +deploy ... --dry-run`
+- 不为了获得预览而改走 `arkcli infer endpoint create ... --dry-run` 或 Raw API；只有用户明确要求 raw CRUD、脚本化或精确的 CreateEndpoint 请求时才转 `arkcli-infer-endpoint`
+
+## 14) 配套机器评测
 
 机器评测资产位于 `tests/skills/arkcli-deploy/`，复跑：
 

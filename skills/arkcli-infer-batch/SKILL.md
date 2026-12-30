@@ -25,7 +25,7 @@ description: 使用 ArkCLI 创建、查询、等待和管理批量推理任务�
 
 1. 执行 `arkcli auth status`，认证失败时转 [`../arkcli-auth/SKILL.md`](../arkcli-auth/SKILL.md) 按 shared 规则恢复。BatchJob 是控制面资源，不消费数据面 `--api-key/--base-url` 覆盖。
 2. 读取目标叶子的 `--help`。基础模型创建使用 `--model + --model-version`；自定义模型使用 `--custom-model-id`，两者互斥。**不要把 `ep-*` 当本域模型输入。**
-3. 首版只接受已有 TOS 位置：`--input tos://bucket/object-key` 是输入对象，`--output-dir tos://bucket/prefix/` 是输出目录且必须以 `/` 结尾。不要上传本地文件、创建 bucket/prefix 或把本地路径直接发送给后端。
+3. 创建支持两种输入：`--input-local <file.jsonl>` 会自动上传到当前 profile 的项目 TOS 桶；`--input tos://bucket/object-key` 使用已有 TOS 对象，此时必须同时提供末尾带 `/` 的 `--output-dir tos://bucket/prefix/`。二者互斥。使用 `--input-local` 且未给 `--output-dir` 时，CLI 会生成同级输出目录并准备好 TOS 目录标记；不要把本地路径原样发送给后端。
 4. 创建前先执行 `infer batch create ... --dry-run`，读取本地 `preview.v1`。Preview 零网络、零写入，不证明模型已开通、TOS 存在、账号有权限或服务端接受请求。
 5. 用户要求真实创建时，复述模型、输入、输出、CompletionWindow 与费用风险，取得本轮明确确认后再执行。`--yes` 只授权当前创建，不自动授权模型开通；模型开通仍走共享独立闸门。
 6. 创建成功只证明 API 返回了任务 ID。继续用 `get` 或 `wait` 观察，不能仅凭 ID 宣称完成。
@@ -39,7 +39,8 @@ description: 使用 ArkCLI 创建、查询、等待和管理批量推理任务�
 - Create 请求超时或响应缺 ID 时，结果未知。先用 `list` 按名称、模型和输入位置核查，不直接重放创建。
 - Resume/Retry 的结果未知时先 `get` 原任务，不盲放写请求。
 - `Completed` 仍可能有 `RequestCounts.Failed > 0`。必须报告 Total/Completed/Failed；只有数据支持时才说全部成功。
-- 输出目录位置只证明结果定位信息，不证明输出文件已下载、完整或内容正确。
+- 结果约定位于 `{OutputDirTosLocation}/{job-id}/output/results.jsonl`，错误位于 `{OutputDirTosLocation}/{job-id}/error/errors.jsonl`。输出目录位置只证明定位信息，不证明文件已下载、完整或内容正确；下载后仍需实际校验。
+- `infer batch` 没有内置结果下载或主动通知。下载使用 TOS 工具（如 `bytedcli tos list-objects` / `download-object`）；通知需在 `wait` 成功后由脚本、飞书 webhook 或平台通知订阅完成。
 
 ## 参考
 

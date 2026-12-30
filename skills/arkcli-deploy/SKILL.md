@@ -24,7 +24,7 @@ metadata:
 
 本 Skill 同样接管“为某个明确型号创建接入点”，包括目录显示 Retiring 的型号。先用已有完整结果确认本次型号与版本；唯一对应用户指定目标时，进入该目标的创建流程，不把它当成未定模型推荐再按 Published 过滤。Retiring 提示生命周期风险，不能单独证明服务端必定拒绝创建；也不能保证创建成功。名称不完整或仍有多个版本时，按真实候选消歧，禁止猜版本。
 
-新接入推荐候选仍优先 Published。具体创建继续经过既有授权、开通/计费与实名门禁，由真实服务端响应决定结果；收到明确不可用、资格或权限拒绝就保留原错误，不能静默替换为另一个模型。不要给不支持 Preview 的 `+deploy` 拼 `--dry-run`，也不要为补“验证”绕过产品流程发 Raw API 写请求。
+新接入推荐候选仍优先 Published。具体创建继续经过既有授权、开通/计费与实名门禁，由真实服务端响应决定结果；收到明确不可用、资格或权限拒绝就保留原错误，不能静默替换为另一个模型。`+deploy ... --dry-run` 只生成离线的条件分支计划，不能证明创建会成功；也不要为补“验证”绕过产品流程发 Raw API 写请求。
 
 ### 模型尚未确定时查询候选
 
@@ -36,7 +36,7 @@ metadata:
 4. **排序与覆盖**：默认严格按真实 `create_time` 倒序，最新创建/发布的候选在前；只有用户明确要求“最近更新”才按 `update_time` 倒序。禁止因历史偏好或上文提过某旧型号就把它置顶；可在问题正文提醒，但不得改顺序或自造“推荐/主力/旗舰”标签。不能用名称、ID 内时间或 search 默认相关性冒充创建时间；时间缺失/不可解析时标明未知，不伪造排序。无偏好时展示 5–8 个代表，兼顾实际存在的文本、多模态、图像、视频；有硬任务条件就只列匹配者，不为凑数混入其他任务。label 使用原始展示名，description 附完整 ID、模态和状态。
 5. **0/1/N**：0 个如实说明并补问一个关键条件；1 个复述真实 ID；N 个使用宿主提供的结构化选择能力，用户选定前停止，不替选第一项。只要求查询/命令时不创建。
 6. **恢复不等于无限重试**：stderr 与 stdout 分离并检查退出码。先读取工具已保存的完整 JSON；确无完整捕获可把同一只读查询重取到文件，不能从截断预览生成选项。成功为空允许规范化关键词或放宽一个非硬性偏好并说明；鉴权/权限失败不当成空，不换身份。仍不完整/无匹配则报告边界与待补条件，不重复盲查。
-7. **回到创建流程**：选定精确目标后才读取所需详情/真实请求字段。明确版本或模态不支持时停止；不能用 activate 修复错误版本。用户选模型不等于批准创建，最终按共享授权流程执行；`+deploy` 不支持 `--dry-run`，不要发明预览 flag。
+7. **回到创建流程**：选定精确目标后才读取所需详情/真实请求字段。明确版本或模态不支持时停止；不能用 activate 修复错误版本。用户选模型不等于批准创建，最终按共享授权流程执行；需要先看计划时，在同一条 `+deploy` 命令上加 `--dry-run` 生成离线条件分支计划，它不代替确认，也不证明创建会成功。
 
 精简字段模板见 [search reference](../arkcli-models/references/arkcli-models-search.md#未定模型时的实时候选模板)。以下仅用于未定模型的新接入推荐，对已保存完整候选作本地排序，不新增 API 请求，也不用于过滤用户已指定的精确目标：
 
@@ -56,7 +56,9 @@ Endpoint 名称不阻塞只读候选查询；模型选定后再补名称并确�
 
 **创建前置：capability 检查**：模型唯一确定后、复述确认前，先执行一次 `arkcli infer endpoint capability get` 确认目标模型可部署与支持哪些部署形态——基础模型传 `--model <name> [--version <version>]`，自定义模型（`cm-*`）传 `--custom-model-id <cm-id>`，二者互斥。这是不依赖报错的先验检查，即使用户催促"直接建"也不跳过；查询失败原样报告，不把未知当可部署。详见 [`../arkcli-infer-endpoint/references/arkcli-infer-endpoint-capability.md`](../arkcli-infer-endpoint/references/arkcli-infer-endpoint-capability.md)。
 
-**写操作 + 计费**：`+deploy` 创建在线推理 Endpoint 是真实写操作，会产生计费资源。该工作流依赖在线探测，**不支持 `--dry-run`**；执行前必须与用户显式确认最终参数。
+**写操作 + 计费**：`+deploy` 创建在线推理 Endpoint 是真实写操作，会产生计费资源；真实执行前必须与用户显式确认最终参数。
+
+**预演用 `arkcli +deploy ... --dry-run`**（只有这一条叶子命令提供该参数，不是全局 flag）：它在本地离线生成条件分支计划（`preview.v1`），不联网、不写入、不弹确认，也不做服务端校验。计划会标出哪些步骤取决于在线状态——例如复用已有接入点还是新建、是否需要开通模型等——这些值列在 `unresolved` 里，请求体中的占位符只是骨架。向用户说明这些未知项，不要把预演说成“已验证可以创建”，也不要把计划里的占位符带进真实请求。预演不能代替确认：预演之后要真实创建时，仍须取得本轮的明确确认，Agent 不自行补 `--yes`。
 
 
 **模型开通是独立计费写动作，非交互环境一律不自动开通**：若目标基础模型尚未开通，`+deploy` 会触发"开通模型"（账号级计费写）。**在 agent / CI / 管道这类非 TTY 环境，开通被硬拒——`--yes` 也不放行**（`--yes` 只在真人交互终端里用于跳过 `[y/N]`）。命中时 CLI 返回 `model_activation_required` + console 链接，你**必须结束本轮、把"开通（计费）"这件事连同链接交还给真人**，由真人在交互终端确认或在网页 console 开通。**严禁自己补 `--yes` / `echo Y` / 设 `ARKCLI_ALLOW_HEADLESS_ACTIVATION` 替用户开通**——你打印一句"请确认"然后同一轮自己加 `--yes` 跑掉，等于没问。`ARKCLI_ALLOW_HEADLESS_ACTIVATION=1` 只留给真·无人值守自动化（CI 流水线），不是 agent 该设的。
@@ -98,7 +100,7 @@ Endpoint 名称不阻塞只读候选查询；模型选定后再补名称并确�
 - 用户要创建 / 部署 Endpoint，但模型缺失或只有品牌 / 家族名 → **仍路由到本 `arkcli-deploy` skill**，按上节执行一次实时只读查询并让用户选择；不要直接创建
 - 用户已有模型 ID + 想正式部署 → 先 `arkcli infer endpoint capability get` 做创建前置（`cm-*` 用 `--custom-model-id`），再复述 `model/name/region`；确认后执行 `arkcli +deploy --name <ep> --model <id>`
 - 用户要部署 / 接入语音模型，或模型名看起来是 `*-tts-*` / `*-asr-*` / `seedasr-*` → 转 [`arkcli-models`](../arkcli-models/SKILL.md) 说明"只支持广场检索，不支持 Endpoint 创建"
-- 用户传入自定义模型 ID（`cm-xxxxx`）时，真实创建前会先查是否已有引用该自定义模型且状态为 `Running` 的 Endpoint；若有则直接复用并输出已有 `endpoint-id`，不会再创建第二个计费资源。该在线复用决策也是 `+deploy` 无法提供可靠离线 Client Preview 的原因之一
+- 用户传入自定义模型 ID（`cm-xxxxx`）时，真实创建前会先查是否已有引用该自定义模型且状态为 `Running` 的 Endpoint；若有则直接复用并输出已有 `endpoint-id`，不会再创建第二个计费资源。离线预演（`--dry-run`）判断不了是否复用，只会把它列为条件分支，真实执行时才由这次在线查询决定复用还是新建
 - 用户语气紧急要求"立刻创建" → **不要跳过确认**，复述 `model/name/region`
 - 已通过 `arkcli infer endpoint create` 拿到 `Id` → **不要**再 `+deploy` 创建第二个，转 `arkcli-infer-endpoint`；要调用示例转 `arkcli-code-example`（按模型名生成）
 
@@ -111,7 +113,7 @@ Endpoint 名称不阻塞只读候选查询；模型选定后再补名称并确�
 | 只想发现 / 对比模型，尚无创建 Endpoint 意图 | `arkcli-models` | `arkcli models search <keyword>` 或 `arkcli models list` |
 | 语音模型部署 / TTS 接入点 / ASR Endpoint | `arkcli-models` | `arkcli models search <keyword>`（只做广场发现；当前不支持 Endpoint 创建） |
 | 401 / 鉴权失败 | `arkcli-auth` | `arkcli auth status`，必要时 `arkcli auth login` |
-| profile / region / project 不符预期 | `arkcli-config` | 身份摘要用 `arkcli auth whoami --format json`；默认资源用 `arkcli resources list --format json`。显式 Profile 管理才使用可能同步 Key 的 `profile show/list` |
+| profile / region / project 不符预期 | `arkcli-config` | 身份摘要用 `arkcli auth whoami --format json`；默认资源用 `arkcli resources list --format json`。显式 Profile 管理才使用可能同步并回写 Key 的 `profile show/list` |
 | 脚本化 / CI / 需要精细控制每个参数、跳过护栏 | `arkcli-infer-endpoint` | `arkcli infer endpoint create --model <id> --name <ep>` |
 
 ## 典型链路

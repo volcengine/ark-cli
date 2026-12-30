@@ -194,3 +194,10 @@ arkcli +new session
 arkcli +tail <session-id> --session-thread-id <thread-id>
 arkcli +new session <agent-id> --environment-id <env-id> --message "帮我分析这个数据" --format json
 ```
+
+
+## permission_request_id、Self-hosted Hooks 与多阶段工具事件
+
+- **`permission_request_id` 回传**：`agent +chat` 在流式监听到 `agent.tool_use` / `agent.mcp_tool_use` 的 `permission_request_id` 后，`/allow` 与 `/deny` 会自动原样回传；原始发送命令可通过 `agent session events send <session-id> --type user.tool_confirmation --tool-use-id <id> --result allow|deny --permission-request-id <req-id>` 显式传入。
+- **Self-hosted Hooks**：事件展示支持识别 `span.hook` 与 `span.hook_result`；通过 `events send` 提交 `span.hook_result` 时会校验 `point`、`hook_request_id`、`payload.status ∈ {ok,error,timeout,canceled}` 以及 `user_input` 的 `block` / `continue` 约束。
+- **多阶段工具事件去重**：`agent.tool_use`、`agent.mcp_tool_use`、`agent.custom_tool_use` 在同 `event_id` 多阶段更新（如 `ask` → hook `replace` → `allow`）时按内容摘要区分，避免后续阶段被首次去重丢弃。

@@ -14,6 +14,8 @@ metadata:
 
 **3D 模型分支**：图生白模、图生带纹理模型、已有 GLB 白模贴纹理使用 `arkcli +gen --model ep-... --modality 3d --input @front.png`（可按模型 ID 调用的数据面也可用 `--model doubao-seed3d-3-0-261128`），`--model` 必填（用户没给时直接追问，不自行填模型 ID 去预览或生成）、不需要 prompt；先读 [`references/arkcli-gen-3d.md`](references/arkcli-gen-3d.md)。字段规则同样来自 `gencontract`（官方文档发布前为内置固定快照），不走下文 Resources/模型目录流程；只预览时直接执行 `--dry-run`。
 
+失败恢复：读取 CLI 的 `error.recovery`，这不是重试授权。先报告原始失败及已确认的定向核验；优先推荐当前 Profile 同模态候选，再考虑同身份其他 Profile。候选是上次同步的记录，必须核对用户硬性规格。更换模型、EP、Key 或 Profile 前，说明原目标、备选、计费变化并询问用户；即使只有一个候选也不静默切换。只授权本次则不改默认。超时或受理状态不明先查原任务，禁止重复提交；无可用候选才提供重新登录核实的选项。
+
 **语音分支**：`--modality audio` 有两条路径，先按用户目标分流，再读对应参考——参数、产物与计费都不通用。
 
 | 用户目标 | 命令形态 | 参考 |
@@ -24,7 +26,13 @@ metadata:
 TTS 与 Seed Audio 的字段、枚举、范围、默认值与短 flag 均由 `gencontract` 从官方文档编译，`models get` 展示同一份 `supported_params` 投影；未注册短 flag 的文档字段用 `--param` 访问。图片/视频按下文 Resources 和模型目录流程执行。只预览时直接执行叶子的 `--dry-run`，无需在线鉴权查询。
 
 
-**CRITICAL — 真实生成是工作流，不是猜一条命令：按 `Step 1 → Step 2 → 必要时 Step 2.5 → Step 3` 执行。用户只要求 `--dry-run` 时例外：全程本地，不先跑在线 Resources / Models / Usage 准入；在线未知项保留 `unresolved`。执行前务必读 [`references/arkcli-gen.md`](references/arkcli-gen.md)。**
+资源默认按 Profile 和输出模态分别保存：有已有默认就保留；此前未设且有候选，则按同步列表原顺序取第一个，无需为普通默认用法重新询问。用户指定的资源或模型约束优先，不把默认等同于实时可用或授权。
+
+生成任务（包括团队套餐）优先使用已保存的资源，不先查实时目录。用户没给模型时，先跑 `arkcli resources list --saved --modality image|video`（按任务二选一）。指定后付费时显式选择 Platform Profile，按 resources 中的绑定模型、名称和用途匹配；有默认就沿用，唯一兼容候选可直接用，多项则让用户选。需要核对已知模型的参数时优先用公开文档，不先跑在线 models get/docs search。个人 Plan 的协议与资格门禁不变。
+
+已知 Platform 接入点的普通生成是下述 Step 1/2 的例外：用户已明确 EP（或该模态的已保存默认）、区域/可信地址、兼容 Profile 或显式 Key，以及 image/video 时，直接用指定 EP 提交一次，例如 `arkcli +gen --model "$EP" --modality image "提示词"`（视频用 `--modality video`）；只有确实沿用该模态的已保存默认时才可省略 `--model`。不要先运行 `auth status`、`resources resolve`、`models get` 或登录；不要另作计费探测。若用户要求某个版本/精确参数，仍须确认适用依据；公开 Docs 目录与正文可用于核对型号参数，但不能证明私有 EP 的实时绑定。只询问能力或请求刷新时不生成。
+
+**CRITICAL — 真实生成是工作流，不是猜一条命令：按 `Step 1 → Step 2 → 必要时 Step 2.5 → Step 3` 执行。已保存的兼容目标（含团队套餐模型）且需求明确时按上面的本地路径直接进入生成，不执行在线 Step 1/2。用户只要求 `--dry-run` 时例外：全程本地，不先跑在线 Resources / Models / Usage 准入；在线未知项保留 `unresolved`。执行前务必读 [`references/arkcli-gen.md`](references/arkcli-gen.md)。**
 
 **CRITICAL — 用户显式给出 API Key / Base URL / Endpoint 时，MUST 先读 [`../arkcli-shared/references/execution-context.md`](../arkcli-shared/references/execution-context.md)。显式 Endpoint 的权威元数据优先于当前 profile。**
 
@@ -155,15 +163,15 @@ Seedance 2.x 对 `content[].role` 严格校验，**不要靠“第 1 张图默�
 用户意图: "生成 X"
   │
   ▼ Step 1【强制】解析本次资源
-  │     用户给 Endpoint → arkcli resources resolve <ep-id>
-  │     未给 Endpoint   → arkcli resources list --modality image|video
+  │     已知兼容目标 → 使用该目标；要核对实时绑定才 resources resolve
+  │     未给目标 → arkcli resources list --saved --modality image|video
   │
   │     当前 profile 可用资源：
   │     platform    → 列 EP (ep-xxx)           ┐
   │     agent-plan  → 列视觉模型名              ├─ 选一个，记为 $MODEL
   │     coding-plan → 列 EP (借道 platform)     ┘
   │
-  ▼ Step 2【强制】查可用参数  ──► models get（EP 用 resolve 得到的绑定模型查能力）
+  ▼ Step 2 需要专属参数时查公开契约；严格要求当前绑定时才在线核对
   │     模型名 + 有 sp → **只能**用列出的参数，取值落 min/max/enum 内
   │     模型名 + sp 空(未配置或当前不可解析) → +gen 自动套 modality 兜底默认(video 720p/5s; image 不填 size)
   │     EP(ep-xxx)            → 可解析绑定则查精确版本；不可解析则说明未知，不猜支持

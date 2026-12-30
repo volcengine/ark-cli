@@ -64,3 +64,8 @@ API Key 和项目来自当前产品/profile，显式 `--base-url` 需要配对�
 ## 工具版本兼容
 
 Session upgrade 不自动把旧工具集升级为 20260916。用户明确要求时才在完整 `agent.tools` 中修改目标条目的 type/name，保留其余配置；参见 [工具版本说明](agent.md#默认-agent-工具)。
+
+
+## Self-hosted 插件快照（`--ma-plugin`）
+
+`agent session upgrade <session-id> --ma-plugin <json|@file>` 支持将 self-hosted worker 的宿主插件集归一化 JSON 写入 `agent.ma_plugin`（仅 self-hosted 会话生效，省略时保持现有快照不变）。
